@@ -2,6 +2,7 @@ import type { Jwk } from "@pagopa/io-wallet-oauth2";
 import type { ItWalletCredentialVerifierMetadata } from "@pagopa/io-wallet-oid-federation";
 
 import {
+  ClientIdPrefix,
   createAuthorizationResponse,
   type CreateAuthorizationResponseResult,
   type CreateAuthorizationResponseVersionedOptions,
@@ -12,6 +13,7 @@ import {
   ParsedAuthorizeRequestResult,
   type ParsedQrCode,
 } from "@pagopa/io-wallet-oid4vp";
+import { ItWalletSpecsVersion } from "@pagopa/io-wallet-utils";
 import { DcqlQuery } from "dcql";
 
 import type { AttestationResponse, CredentialWithKey } from "@/types";
@@ -196,8 +198,9 @@ export class AuthorizationRequestDefaultStep extends StepFlow {
         throw new Error("dcql_query is missing in the request object");
       }
 
+      const clientMetadata = this.resolveClientMetadata(requestObject);
       const verifierJwks =
-        requestObject.client_metadata?.jwks ?? options.verifierMetadata?.jwks;
+        clientMetadata?.jwks ?? options.verifierMetadata?.jwks;
 
       const verifierEncryptionPublicJwk = selectEncryptionJwk(
         verifierJwks?.keys ?? [],
@@ -218,7 +221,7 @@ export class AuthorizationRequestDefaultStep extends StepFlow {
       log.info("VP Token built successfully from DCQL query.");
 
       const responseEncryption = resolveResponseEncryption(
-        requestObject.client_metadata,
+        clientMetadata,
         options.verifierMetadata,
         verifierEncryptionPublicJwk,
       );
@@ -237,7 +240,9 @@ export class AuthorizationRequestDefaultStep extends StepFlow {
         rpJwks: {
           encrypted_response_enc_values_supported:
             responseEncryption.encValuesSupported,
-          jwks: verifierJwks ?? { keys: [] },
+          // Trust Chain metadata; the versioned SDK decides whether
+          // client_metadata.jwks takes precedence.
+          jwks: options.verifierMetadata?.jwks ?? { keys: [] },
         },
         vp_token,
       } as CreateAuthorizationResponseVersionedOptions);
@@ -262,6 +267,27 @@ export class AuthorizationRequestDefaultStep extends StepFlow {
 
   tag(): string {
     return AuthorizationRequestDefaultStep.tag;
+  }
+
+  /**
+   * client_metadata the Wallet may use for response encryption: ignored up to
+   * 1.3 for an openid_federation client (Trust Chain metadata), its jwks and
+   * encryption parameters allowed from 1.4, as in @pagopa/io-wallet-oid4vp.
+   */
+  private resolveClientMetadata(
+    requestObject: ParsedAuthorizeRequestResult["payload"],
+  ): RequestObjectClientMetadata {
+    const isFederationClient = requestObject.client_id.startsWith(
+      `${ClientIdPrefix.OPENID_FEDERATION}:`,
+    );
+    if (
+      isFederationClient &&
+      !this.ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_4)
+    ) {
+      return undefined;
+    }
+
+    return requestObject.client_metadata;
   }
 }
 

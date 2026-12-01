@@ -17,6 +17,7 @@ import {
   fetchAuthorizationRequest,
   parseAuthorizeRequest,
 } from "@pagopa/io-wallet-oid4vp";
+import { ItWalletSpecsVersion } from "@pagopa/io-wallet-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Config } from "@/types";
@@ -68,7 +69,10 @@ const stubAuthorizeRequestUrl =
   "https://verifier.example.com/authorize?client_id=https://verifier.example.com";
 
 /** Minimal Config that satisfies StepFlow constructor requirements. */
-const makeConfig = (walletProviderBaseUrl?: string): Config =>
+const makeConfig = (
+  walletProviderBaseUrl?: string,
+  walletVersion = "1.0",
+): Config =>
   ({
     logging: {
       log_file: "",
@@ -89,7 +93,7 @@ const makeConfig = (walletProviderBaseUrl?: string): Config =>
       credentials_storage_path: "./credentials",
       port: 3002,
       wallet_provider_base_url: walletProviderBaseUrl,
-      wallet_version: "1.0",
+      wallet_version: walletVersion,
     },
   }) as unknown as Config;
 
@@ -156,9 +160,9 @@ const stubAuthorizationResponse = {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function makeStep(walletProviderBaseUrl?: string) {
+function makeStep(walletProviderBaseUrl?: string, walletVersion?: string) {
   return new AuthorizationRequestDefaultStep(
-    makeConfig(walletProviderBaseUrl),
+    makeConfig(walletProviderBaseUrl, walletVersion),
     createQuietLogger(),
   );
 }
@@ -316,6 +320,81 @@ describe("AuthorizationRequestDefaultStep", () => {
         "A256GCM",
         "A128CBC-HS256",
       ]);
+    });
+  });
+
+  describe("client_metadata of openid_federation clients", () => {
+    /** Request-specific (ephemeral) key carried in client_metadata.jwks. */
+    const requestKey = {
+      crv: "P-256",
+      kid: "request-enc-key",
+      kty: "EC",
+      use: "enc",
+      x: "mock-rx",
+      y: "mock-ry",
+    };
+    const federationRequestObject = {
+      ...stubRequestObject,
+      client_id: "openid_federation:https://verifier.example.com",
+      client_metadata: {
+        encrypted_response_enc_values_supported: ["A128GCM"],
+        jwks: { keys: [requestKey] },
+      },
+    };
+    const trustChainMetadata = {
+      ...baseVerifierMetadata,
+      encrypted_response_enc_values_supported: ["A256GCM"],
+    } as unknown as ItWalletCredentialVerifierMetadata;
+
+    async function runWithVersion(walletVersion: ItWalletSpecsVersion) {
+      setupHappyPathMocks();
+      vi.mocked(parseAuthorizeRequest).mockResolvedValue({
+        header: { alg: "ES256", kid: "sig-key-1", typ: "JWT" },
+        payload: federationRequestObject,
+      } as never);
+
+      await makeStep(undefined, walletVersion).run({
+        authorizeRequestUrl: stubAuthorizeRequestUrl,
+        credentials: [],
+        verifierMetadata: trustChainMetadata,
+        walletAttestation: {} as never,
+      });
+
+      const [vpTokenCall] = vi.mocked(buildVpToken).mock.calls;
+      return {
+        callArgs: getCreateAuthorizationResponseOptions(),
+        vpTokenEncryptionJwk: vpTokenCall?.[2].verifierEncryptionPublicJwk,
+      };
+    }
+
+    it.each([ItWalletSpecsVersion.V1_0, ItWalletSpecsVersion.V1_3])(
+      "ignores client_metadata for %s and uses Trust Chain metadata",
+      async (walletVersion) => {
+        const { callArgs, vpTokenEncryptionJwk } =
+          await runWithVersion(walletVersion);
+
+        expect(callArgs.rpJwks.jwks).toEqual(
+          (baseVerifierMetadata as unknown as { jwks: unknown }).jwks,
+        );
+        expect(callArgs.rpJwks.encrypted_response_enc_values_supported).toEqual(
+          ["A256GCM"],
+        );
+        expect(callArgs.authorization_encrypted_response_enc).toBe("A256GCM");
+        expect(vpTokenEncryptionJwk).toEqual(encKey);
+      },
+    );
+
+    it("uses the request-specific client_metadata keys for V1_4", async () => {
+      const { callArgs, vpTokenEncryptionJwk } = await runWithVersion(
+        ItWalletSpecsVersion.V1_4,
+      );
+
+      // Trust Chain keys stay in rpJwks; the V1_4 SDK prefers client_metadata.jwks.
+      expect(callArgs.rpJwks.jwks).toEqual(
+        (baseVerifierMetadata as unknown as { jwks: unknown }).jwks,
+      );
+      expect(callArgs.authorization_encrypted_response_enc).toBe("A128GCM");
+      expect(vpTokenEncryptionJwk).toEqual(requestKey);
     });
   });
 
