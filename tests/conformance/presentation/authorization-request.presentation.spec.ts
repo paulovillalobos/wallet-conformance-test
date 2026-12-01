@@ -14,6 +14,7 @@ import {
   type CreateAuthorizationResponseVersionedOptions,
 } from "@pagopa/io-wallet-oid4vp";
 import { IoWalletSdkConfig } from "@pagopa/io-wallet-utils";
+import { DcqlQuery } from "dcql";
 import {
   CompactEncrypt,
   decodeJwt,
@@ -31,6 +32,7 @@ import { createQuietLogger, loadConfigWithHierarchy } from "@/logic";
 import { getAuthorizeRequestUrl } from "@/logic/authorization-request-url";
 import { getEncryptJweCallback } from "@/logic/jwt";
 import { hasObjectProperties, partialCallbacks } from "@/logic/utils";
+import { buildVpToken } from "@/logic/vpToken";
 import { WalletPresentationOrchestratorFlow } from "@/orchestrator/wallet-presentation-orchestrator-flow";
 import {
   AuthorizationRequestDefaultStep,
@@ -542,20 +544,27 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
       if (!authResult.response)
         throw new Error("auth request was not successful");
 
-      const { requestObject, responseUri } = authResult.response;
+      const { parsedQrCode, requestObject, responseUri } = authResult.response;
 
-      log.info(
-        "→ Building JARM with a wrong nonce via createAuthorizationResponse...",
-      );
+      log.info("→ Building presentations bound to a wrong nonce...");
 
-      // Build a response with a deliberately wrong nonce by passing a tampered requestObject
-      const tamperedRequestObject = {
-        ...requestObject,
-        nonce: "deliberately-wrong-nonce-value-for-rpr-039",
-      };
-
+      // The Verifier checks the nonce inside each presentation (KB-JWT nonce, mdoc
+      // SessionTranscript). Re-encrypting the original vp_token with a different
+      // nonce would only change the JWE apv header, so the presentations are built
+      // again, signed by the credential keys, for a wrong nonce.
       const sessionEncryption = readRpSessionEncryption(
         authResult.response.authorizationResponse.jarm,
+      );
+      const wrongNonceVpToken = await buildVpToken(
+        credentials,
+        requestObject.dcql_query as DcqlQuery.Input,
+        {
+          client_id: parsedQrCode.clientId,
+          nonce: "deliberately-wrong-nonce-value-for-rpr-039",
+          responseUri,
+          verifierEncryptionPublicJwk: sessionEncryption.jwk,
+        },
+        ioWalletSdkConfig.itWalletSpecsVersion,
       );
 
       const tamperedAuthorizationResponse = await createAuthorizationResponse({
@@ -566,11 +575,9 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
           encryptJwe: getEncryptJweCallback(),
         },
         config: ioWalletSdkConfig,
-        requestObject: tamperedRequestObject,
+        requestObject,
         rpJwks: { jwks: { keys: [sessionEncryption.jwk] } },
-        vp_token:
-          authResult.response.authorizationResponse.authorizationResponsePayload
-            .vp_token,
+        vp_token: wrongNonceVpToken,
       } as CreateAuthorizationResponseVersionedOptions);
 
       log.info("→ Posting JARM with wrong nonce to response_uri...");
