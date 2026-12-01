@@ -3,6 +3,7 @@ import { defineIssuanceTest } from "#/config/test-metadata";
 import { withCredentialRequestOverrides } from "#/helpers/credential-validation-helpers";
 import { assertReissuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
 import {
+  createRefreshTokenChain,
   extractTokenError,
   withInvalidClientAttestationPop,
   withInvalidRefreshTokenDPoP,
@@ -32,6 +33,11 @@ import {
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
 
 const testConfigs = await defineIssuanceTest("RefreshTokenIssuance");
+
+// Every re-issuance flow of this file (beforeAll of each credential type and the
+// negative tests) sends the latest refresh token the Issuer returned, not the one
+// in the configured notification backup, which the first flow already exchanged.
+let refreshTokenChain: ReturnType<typeof createRefreshTokenChain> | undefined;
 
 const isV1_0 = new IoWalletSdkConfig({
   itWalletSpecsVersion: loadConfigWithHierarchy().wallet.wallet_version,
@@ -63,6 +69,7 @@ testConfigs.forEach((testConfig) => {
     let inputNotificationBackup:
       | ReturnType<typeof loadNotificationCredentialResponseBackup>
       | undefined;
+    let inputRefreshToken: string | undefined;
     let issuedRefreshToken: string | undefined;
     let refreshTokenDPoPKey: KeyPair | undefined;
 
@@ -81,7 +88,12 @@ testConfigs.forEach((testConfig) => {
           notificationId,
         );
 
-        const result = await orchestrator.reissuance();
+        inputRefreshToken =
+          refreshTokenChain?.latest().refresh_token ??
+          inputNotificationBackup.refresh_token;
+        const result = refreshTokenChain
+          ? await refreshTokenChain.reissue(orchestrator)
+          : await orchestrator.reissuance();
         assertReissuanceFlowSuccess(result);
 
         credentialResponse = result.credentialResponse;
@@ -90,6 +102,15 @@ testConfigs.forEach((testConfig) => {
             ?.oauth_authorization_server?.token_endpoint;
         issuedRefreshToken = result.tokenResponse.response?.refresh_token;
         refreshTokenDPoPKey = result.tokenResponse.response?.dPoPKey;
+
+        const latestRefreshToken = issuedRefreshToken ?? inputRefreshToken;
+        if (!refreshTokenChain && latestRefreshToken && refreshTokenDPoPKey) {
+          refreshTokenChain = createRefreshTokenChain({
+            access_token: result.tokenResponse.response?.access_token ?? "",
+            dpop_jwk: refreshTokenDPoPKey.privateKey,
+            refresh_token: latestRefreshToken,
+          });
+        }
 
         baseLog.info("Re-issuance flow completed successfully");
       } catch (e) {
@@ -102,6 +123,17 @@ testConfigs.forEach((testConfig) => {
     });
 
     useTestSummary(baseLog, testConfig.name);
+
+    function reissueWithLatestRefreshToken(
+      negativeOrchestrator: WalletIssuanceOrchestratorFlow,
+    ) {
+      if (!refreshTokenChain) {
+        throw new Error(
+          "No refresh token is available: the re-issuance in beforeAll returned none",
+        );
+      }
+      return refreshTokenChain.reissue(negativeOrchestrator);
+    }
 
     test("CI_088: Refresh Token Issuance | Access Token obtained through a Refresh Token flow is successfully used for Credential endpoint", async () => {
       const log = baseLog.withTag("CI_088");
@@ -155,7 +187,8 @@ testConfigs.forEach((testConfig) => {
           ),
         });
 
-        const result = await negativeOrchestrator.reissuance();
+        const result =
+          await reissueWithLatestRefreshToken(negativeOrchestrator);
 
         expect(
           result.fetchMetadataResponse?.success,
@@ -206,7 +239,8 @@ testConfigs.forEach((testConfig) => {
           ),
         });
 
-        const result = await negativeOrchestrator.reissuance();
+        const result =
+          await reissueWithLatestRefreshToken(negativeOrchestrator);
 
         expect(
           result.success,
@@ -237,7 +271,8 @@ testConfigs.forEach((testConfig) => {
           ),
         });
 
-        const result = await negativeOrchestrator.reissuance();
+        const result =
+          await reissueWithLatestRefreshToken(negativeOrchestrator);
 
         expect(
           result.success,
@@ -268,7 +303,8 @@ testConfigs.forEach((testConfig) => {
           ),
         });
 
-        const result = await negativeOrchestrator.reissuance();
+        const result =
+          await reissueWithLatestRefreshToken(negativeOrchestrator);
 
         expect(
           result.success,
@@ -299,7 +335,8 @@ testConfigs.forEach((testConfig) => {
           ),
         });
 
-        const result = await negativeOrchestrator.reissuance();
+        const result =
+          await reissueWithLatestRefreshToken(negativeOrchestrator);
 
         expect(
           result.success,
@@ -453,7 +490,7 @@ testConfigs.forEach((testConfig) => {
         expect(
           issuedRefreshToken,
           "Issuer reused the input refresh token instead of generating a new one",
-        ).not.toBe(inputNotificationBackup?.refresh_token);
+        ).not.toBe(inputRefreshToken);
         expect(
           issuedRefreshToken.length,
           "Refresh token must have at least 128 bits of encoded entropy",

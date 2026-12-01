@@ -27,7 +27,7 @@ import {
   signJwtCallback,
 } from "@/logic";
 import { TokenRequestDefaultStep } from "@/step/issuance";
-import { KeyPairJwk } from "@/types";
+import { Config, KeyPairJwk, ReissuanceFlowResponse } from "@/types";
 
 const wrongClientAttestationPopAudience = "https://attacker.example.com";
 
@@ -198,6 +198,44 @@ export type RefreshTokenState = Omit<
   CredentialResponseBackup,
   "notification_id" | "refresh_token" | "transaction_id"
 > & { refresh_token: string };
+
+/**
+ * Runs re-issuance flows as a client must use refresh tokens: each flow sends
+ * the latest refresh token the Issuer returned. RFC 6749 §6: the client "MUST
+ * discard the old refresh token and replace it with the new refresh token";
+ * the server "MAY revoke the old refresh token".
+ */
+export function createRefreshTokenChain(initial: RefreshTokenState): {
+  latest: () => RefreshTokenState;
+  reissue: (orchestrator: {
+    getConfig: () => Config;
+    reissuance: () => Promise<ReissuanceFlowResponse>;
+  }) => Promise<ReissuanceFlowResponse>;
+} {
+  let latest = initial;
+  return {
+    latest: () => latest,
+    reissue: (orchestrator) =>
+      withTemporaryNotificationBackup(
+        orchestrator.getConfig().wallet.backup_storage_path,
+        latest,
+        async (notificationId) => {
+          orchestrator.getConfig().issuance.notification_id_reissuance =
+            notificationId;
+          const result = await orchestrator.reissuance();
+          const token = result.tokenResponse?.response;
+          if (token?.refresh_token) {
+            latest = {
+              access_token: token.access_token,
+              dpop_jwk: token.dPoPKey.privateKey,
+              refresh_token: token.refresh_token,
+            };
+          }
+          return result;
+        },
+      ),
+  };
+}
 
 /**
  * Extracts the OAuth `error` field from a failed token request response.

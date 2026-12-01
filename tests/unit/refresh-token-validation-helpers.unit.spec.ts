@@ -1,8 +1,13 @@
-import { withTemporaryNotificationBackup } from "#/helpers/refresh-token-validation-helpers";
+import {
+  createRefreshTokenChain,
+  withTemporaryNotificationBackup,
+} from "#/helpers/refresh-token-validation-helpers";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+
+import type { Config, ReissuanceFlowResponse } from "@/types";
 
 import { createKeys, loadNotificationCredentialResponseBackup } from "@/logic";
 
@@ -79,5 +84,61 @@ describe("withTemporaryNotificationBackup", () => {
         usedNotificationId,
       ),
     ).toThrow();
+  });
+});
+
+describe("createRefreshTokenChain", () => {
+  it("sends the latest refresh token the Issuer returned in each re-issuance (CI_114, CI_091-093, CI_102)", async () => {
+    const backupStoragePath = walletBackupDirectory();
+    const dPoPKey = await createKeys();
+    const sentRefreshTokens: (string | undefined)[] = [];
+    let issued = 0;
+
+    // Issuer that rotates the refresh token on success and rejects when asked to.
+    const issuer = (rejects: boolean) => {
+      const config = {
+        issuance: {},
+        wallet: { backup_storage_path: backupStoragePath },
+      } as unknown as Config;
+      return {
+        getConfig: () => config,
+        reissuance: async (): Promise<ReissuanceFlowResponse> => {
+          const backup = loadNotificationCredentialResponseBackup(
+            backupStoragePath,
+            config.issuance.notification_id_reissuance ?? "",
+          );
+          sentRefreshTokens.push(backup.refresh_token);
+          if (rejects) {
+            return { success: false, tokenResponse: { success: false } };
+          }
+          return {
+            success: true,
+            tokenResponse: {
+              response: {
+                access_token: `at-${++issued}`,
+                dPoPKey,
+                refresh_token: `rt-${issued}`,
+                token_type: "DPoP",
+              },
+              success: true,
+            },
+          } as ReissuanceFlowResponse;
+        },
+      };
+    };
+
+    const chain = createRefreshTokenChain({
+      access_token: "at-0",
+      dpop_jwk: dPoPKey.privateKey,
+      refresh_token: "rt-0",
+    });
+
+    await chain.reissue(issuer(false));
+    await chain.reissue(issuer(true));
+    await chain.reissue(issuer(false));
+    await chain.reissue(issuer(true));
+
+    expect(sentRefreshTokens).toEqual(["rt-0", "rt-1", "rt-1", "rt-2"]);
+    expect(chain.latest().refresh_token).toBe("rt-2");
   });
 });
