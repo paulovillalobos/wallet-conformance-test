@@ -543,7 +543,7 @@ describe("AuthorizationRequestDefaultStep", () => {
   // -------------------------------------------------------------------------
 
   describe("alg algorithm selection", () => {
-    it("passes authorization_encrypted_response_alg scalar when present in verifier metadata", async () => {
+    it("passes authorization_encrypted_response_alg scalar when present in verifier metadata before V1_4", async () => {
       setupHappyPathMocks();
 
       const verifierMetadata = {
@@ -552,7 +552,7 @@ describe("AuthorizationRequestDefaultStep", () => {
         encrypted_response_enc_values_supported: ["A256GCM"],
       } as unknown as ItWalletCredentialVerifierMetadata;
 
-      const step = makeStep();
+      const step = makeStep(undefined, ItWalletSpecsVersion.V1_3);
       await step.run({
         authorizeRequestUrl: stubAuthorizeRequestUrl,
         credentials: [],
@@ -564,6 +564,28 @@ describe("AuthorizationRequestDefaultStep", () => {
       expect(callArgs.authorization_encrypted_response_alg).toBe(
         "ECDH-ES+A256KW",
       );
+    });
+
+    it("uses ECDH-ES on V1_4 whatever alg the verifier metadata or key names", async () => {
+      setupHappyPathMocks();
+
+      const verifierMetadata = {
+        ...baseVerifierMetadata,
+        authorization_encrypted_response_alg: "ECDH-ES+A256KW",
+        encrypted_response_enc_values_supported: ["A256GCM"],
+        jwks: { keys: [{ ...encKey, alg: "ECDH-ES+A128KW" }] },
+      } as unknown as ItWalletCredentialVerifierMetadata;
+
+      await makeStep(undefined, ItWalletSpecsVersion.V1_4).run({
+        authorizeRequestUrl: stubAuthorizeRequestUrl,
+        credentials: [],
+        verifierMetadata,
+        walletAttestation: {} as never,
+      });
+
+      const callArgs = getCreateAuthorizationResponseOptions();
+      // IT-Wallet 1.4.7 remote-flow.rst: "requires the use of ECDH-ES key agreement on P-256 curve"
+      expect(callArgs.authorization_encrypted_response_alg).toBe("ECDH-ES");
     });
 
     it("defaults authorization_encrypted_response_alg to ECDH-ES when neither metadata nor the encryption key sets it", async () => {

@@ -351,11 +351,15 @@ function resolveResponseEncryption(
     toEncValues(verifierMetadata?.encrypted_response_enc_values_supported) ??
     toEncValues(verifierMetadata?.id_token_encrypted_response_enc);
 
+  // IT-Wallet 1.4 fixes the key agreement: "This encryption requires the use
+  // of ECDH-ES key agreement on P-256 curve" (remote-flow.rst).
   const alg =
-    pickAlg(verifierMetadata?.authorization_encrypted_response_alg) ||
-    pickAlg(verifierMetadata?.id_token_encrypted_response_alg) ||
-    pickAlg(verifierEncryptionPublicJwk?.alg) ||
-    "ECDH-ES";
+    walletVersion === ItWalletSpecsVersion.V1_4
+      ? "ECDH-ES"
+      : pickAlg(verifierMetadata?.authorization_encrypted_response_alg) ||
+        pickAlg(verifierMetadata?.id_token_encrypted_response_alg) ||
+        pickAlg(verifierEncryptionPublicJwk?.alg) ||
+        "ECDH-ES";
 
   const legacyEnc = selectPreferredEnc(
     toEncValues(verifierMetadata?.authorization_encrypted_response_enc),
