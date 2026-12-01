@@ -1,6 +1,7 @@
 import type { Jwk } from "@pagopa/io-wallet-oauth2";
 
 import {
+  createRpSessionSource,
   encryptForRpSession,
   federationEntityIdFromClientId,
   findRpEncryptionKey,
@@ -13,7 +14,7 @@ import {
   exportJWK,
   generateKeyPair,
 } from "jose";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { AuthorizationRequestExecuteStepResponse } from "@/step/presentation/authorization-request-step";
 
@@ -157,5 +158,86 @@ describe("federationEntityIdFromClientId", () => {
         "x509_hash:Uvo3HtuIxuhC92rShpgqcT3YXwrqRxWEviRiA0OZszk",
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("createRpSessionSource", () => {
+  it("gives the beforeAll session to the first test and a new session to each later test", async () => {
+    let opened = 0;
+    const open = vi.fn(async () => `session-${++opened}`);
+    const nextSession = createRpSessionSource({
+      first: "session-0",
+      hasSessionScript: true,
+      open,
+      sessionKey: (session) => session,
+    });
+
+    await expect(nextSession()).resolves.toEqual({ session: "session-0" });
+    await expect(nextSession()).resolves.toEqual({ session: "session-1" });
+    await expect(nextSession()).resolves.toEqual({ session: "session-2" });
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips, with the reason, when a static authorize_request_url cannot open another session", async () => {
+    const nextSession = createRpSessionSource({
+      first: "session-0",
+      hasSessionScript: false,
+      open: () => Promise.reject(new Error("request_uri already used")),
+      sessionKey: (session) => session,
+    });
+
+    await nextSession();
+    const result = await nextSession();
+
+    expect(result).not.toHaveProperty("session");
+    expect(result).toHaveProperty(
+      "skipReason",
+      expect.stringContaining("request_uri already used"),
+    );
+  });
+
+  it("skips when a static authorize_request_url serves a session already used", async () => {
+    const nextSession = createRpSessionSource({
+      first: { nonce: "n-0", state: "s-0" },
+      hasSessionScript: false,
+      // The RP re-serves the Request Object of the beforeAll session.
+      open: async () => ({ nonce: "n-0", state: "s-0" }),
+      sessionKey: ({ nonce, state }) => `${nonce}|${state}`,
+    });
+
+    await nextSession();
+    const result = await nextSession();
+
+    expect(result).not.toHaveProperty("session");
+    expect(result).toHaveProperty(
+      "skipReason",
+      expect.stringContaining("already used (same nonce and state)"),
+    );
+  });
+
+  it("gives a static authorize_request_url session to the test when it is new", async () => {
+    const nextSession = createRpSessionSource({
+      first: { nonce: "n-0", state: "s-0" },
+      hasSessionScript: false,
+      open: async () => ({ nonce: "n-1", state: "s-1" }),
+      sessionKey: ({ nonce, state }) => `${nonce}|${state}`,
+    });
+
+    await nextSession();
+    await expect(nextSession()).resolves.toEqual({
+      session: { nonce: "n-1", state: "s-1" },
+    });
+  });
+
+  it("fails when authorize_request_script cannot open a new session", async () => {
+    const nextSession = createRpSessionSource({
+      first: "session-0",
+      hasSessionScript: true,
+      open: () => Promise.reject(new Error("script failed")),
+      sessionKey: (session) => session,
+    });
+
+    await nextSession();
+    await expect(nextSession()).rejects.toThrow("script failed");
   });
 });

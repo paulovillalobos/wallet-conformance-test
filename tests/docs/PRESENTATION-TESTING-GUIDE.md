@@ -109,6 +109,11 @@ authorize_request_url = https://rp.example.com/auth?client_id=https://rp.example
 > For any other scenario — running the full suite or automating in CI — use
 > [`authorize_request_script`](#authorize_request_script--dynamic-url-via-script) instead, so
 > a fresh URL is fetched before each spec.
+>
+> The `redirect-uri` spec posts to the Relying Party once per test, and a Relying Party may
+> accept only one response per session, so each of its tests opens its own session. With
+> `authorize_request_script` the script runs once per test; with a static URL, a test whose
+> new session cannot be opened is skipped with that reason.
 
 ### `authorize_request_script` — dynamic URL via script
 

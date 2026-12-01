@@ -3,19 +3,31 @@ import type { CreateAuthorizationResponseResult } from "@pagopa/io-wallet-oid4vp
 
 import { definePresentationTest } from "#/config/test-metadata";
 import { postToResponseUri } from "#/helpers";
+import {
+  createRpSessionSource,
+  type RpSessionResult,
+} from "#/helpers/rp-presentation";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import { beforeAll, describe, expect, test } from "vitest";
+
+import type { Logger } from "@/types/logger";
 
 import {
   createQuietLogger,
   fetchWithConfig,
   loadConfigWithHierarchy,
 } from "@/logic";
+import { getAuthorizeRequestUrl } from "@/logic/authorization-request-url";
 import { WalletPresentationOrchestratorFlow } from "@/orchestrator/wallet-presentation-orchestrator-flow";
+import {
+  AuthorizationRequestDefaultStep,
+  type AuthorizationRequestExecuteStepResponse,
+} from "@/step/presentation/authorization-request-step";
 import {
   RedirectUriDefaultStep,
   RedirectUriStepResponse,
 } from "@/step/presentation/redirect-uri-step";
+import { assertStepSuccess } from "@/step/step-flow";
 
 const testConfig = await definePresentationTest("RedirectUriValidation");
 
@@ -24,11 +36,12 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   const baseLog = orchestrator.getLog();
   const config = loadConfigWithHierarchy();
 
-  let validResponseUri: string;
-  let validAuthResponse: CreateAuthorizationResponseResult;
+  let nextSession: () => Promise<
+    RpSessionResult<AuthorizationRequestExecuteStepResponse>
+  >;
 
   // -----------------------------------------------------------------------
-  // Shared setup – run once
+  // Shared setup – run once; every test then uses its own RP session
   // -----------------------------------------------------------------------
 
   beforeAll(async () => {
@@ -40,8 +53,35 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
         "Setup failed: authorizationRequestResponse.response is undefined — RP did not return a valid authorization response",
       );
     }
-    validResponseUri = authResponse.responseUri;
-    validAuthResponse = authResponse.authorizationResponse;
+
+    nextSession = createRpSessionSource({
+      first: authResponse,
+      hasSessionScript: Boolean(config.presentation.authorize_request_script),
+      open: async () => {
+        const step = new testConfig.authorizeStepClass(
+          config,
+          createQuietLogger(),
+        );
+        const result = await step.run({
+          authorizeRequestUrl: await getAuthorizeRequestUrl(
+            config.presentation,
+          ),
+          credentials: ctx.credentials,
+          verifierMetadata: ctx.verifierMetadata,
+          walletAttestation: ctx.walletAttestationResponse,
+        });
+        assertStepSuccess(result, AuthorizationRequestDefaultStep.tag);
+        if (!result.response) {
+          throw new Error(
+            "authorization request step returned no response for the new session",
+          );
+        }
+        return result.response;
+      },
+      // A re-fetched static request_uri may return the same Request Object.
+      sessionKey: ({ requestObject }) =>
+        JSON.stringify([requestObject.nonce, requestObject.state ?? null]),
+    });
   });
 
   useTestSummary(baseLog, testConfig.name);
@@ -65,8 +105,26 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
     return fetchWithConfig(config.network)(url, { method: "GET" });
   }
 
-  async function fetchRedirectUrl(): Promise<URL> {
-    const result = await runRedirectStep(validAuthResponse, validResponseUri);
+  // Opens the RP session this test posts to (see createRpSessionSource).
+  async function openSession(
+    log: Logger,
+    skip: (note?: string) => never,
+  ): Promise<AuthorizationRequestExecuteStepResponse> {
+    const result = await nextSession();
+    if ("skipReason" in result) {
+      log.warn(result.skipReason);
+      return skip(result.skipReason);
+    }
+    return result.session;
+  }
+
+  async function fetchRedirectUrl(
+    session: AuthorizationRequestExecuteStepResponse,
+  ): Promise<URL> {
+    const result = await runRedirectStep(
+      session.authorizationResponse,
+      session.responseUri,
+    );
     expect(result.success).toBe(true);
 
     expect(result.response).toBeDefined();
@@ -101,7 +159,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-14 — Invalid Request Object handling
   // -----------------------------------------------------------------------
 
-  test("RPR-14: Error response is sent.", async () => {
+  test("RPR-14: Error response is sent.", async ({ skip }) => {
     const log = baseLog.withTag("RPR-14");
     const DESCRIPTION =
       "RP accepts Authorization Error Response for invalid Request Object";
@@ -109,6 +167,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info(
         "→ Posting an invalid_request Authorization Error Response to response_uri...",
       );
@@ -117,7 +176,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
         error_description:
           "Wallet rejected the authorization Request Object as invalid",
       });
-      const response = await postToResponseUri(validResponseUri, {
+      const response = await postToResponseUri(session.responseUri, {
         body: errorBody.toString(),
         contentType: "application/x-www-form-urlencoded",
       });
@@ -141,7 +200,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-17 — Fake HTTP Cookie
   // -----------------------------------------------------------------------
 
-  test("RPR-17: Fake HTTP Cookie | RP rejects a valid response submitted with a forged session cookie", async () => {
+  test("RPR-17: Fake HTTP Cookie | RP rejects a valid response submitted with a forged session cookie", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-17");
     const DESCRIPTION =
       "RP rejects authorization responses coupled to a forged session cookie";
@@ -149,7 +210,8 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
-      if (!validAuthResponse.jarm) {
+      const session = await openSession(log, skip);
+      if (!session.authorizationResponse.jarm) {
         throw new Error(
           "Setup failed: valid authorization response does not include a JARM",
         );
@@ -159,9 +221,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
         "→ Posting a valid JARM to response_uri with a forged HTTP Cookie...",
       );
       const formBody = new URLSearchParams({
-        response: validAuthResponse.jarm.responseJwe,
+        response: session.authorizationResponse.jarm.responseJwe,
       });
-      const response = await postToResponseUri(validResponseUri, {
+      const response = await postToResponseUri(session.responseUri, {
         body: formBody.toString(),
         contentType: "application/x-www-form-urlencoded",
         headers: {
@@ -192,17 +254,20 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // NOTE: This test verifies path-level rejection only. Host-level redirect_uri
   // security (unattested host) cannot be tested without RP-side DNS control.
   // See IT-Wallet spec RPR-20 for full scenario.
-  test("RPR-20: Invalid redirect_uri handling | RP rejects when wallet follows a redirect to an invalid target", async () => {
+  test("RPR-20: Invalid redirect_uri handling | RP rejects when wallet follows a redirect to an invalid target", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-20");
     const DESCRIPTION = "RP securely rejects invalid redirect_uri overrides";
     log.start("Conformance test: Invalid redirect_uri handling");
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step with a tampered response_uri...");
 
       const result = await runRedirectStep(
-        validAuthResponse,
+        session.authorizationResponse,
         "invalid_response_uri",
       );
 
@@ -222,15 +287,21 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-29 — Invalid response codes
   // -----------------------------------------------------------------------
 
-  test("RPR-29: Invalid response codes | RP gracefully handles invalid response_code in redirect", async () => {
+  test("RPR-29: Invalid response codes | RP gracefully handles invalid response_code in redirect", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-29");
     const DESCRIPTION = "RP gracefully handles invalid response_code replays";
     log.start("Conformance test: Invalid response codes");
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
-      const result = await runRedirectStep(validAuthResponse, validResponseUri);
+      const result = await runRedirectStep(
+        session.authorizationResponse,
+        session.responseUri,
+      );
       expect(result.success).toBe(true);
 
       expect(result.response).toBeDefined();
@@ -264,15 +335,19 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-30 — Status Endpoint unauthorized access
   // -----------------------------------------------------------------------
 
-  test("RPR-30: Verify handling of unauthorized access.", async () => {
+  test("RPR-30: Verify handling of unauthorized access.", async ({ skip }) => {
     const log = baseLog.withTag("RPR-30");
     const DESCRIPTION = "RP denies unauthorized access to the status endpoint";
     log.start("Conformance test: Status Endpoint unauthorized access");
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid status endpoint URL...");
-      const result = await runRedirectStep(validAuthResponse, validResponseUri);
+      const result = await runRedirectStep(
+        session.authorizationResponse,
+        session.responseUri,
+      );
       expect(result.success).toBe(true);
 
       expect(result.response).toBeDefined();
@@ -310,7 +385,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-31 — Status Endpoint invalid session IDs
   // -----------------------------------------------------------------------
 
-  test("RPR-31: Test handling of invalid session IDs.", async () => {
+  test("RPR-31: Test handling of invalid session IDs.", async ({ skip }) => {
     const log = baseLog.withTag("RPR-31");
     const DESCRIPTION =
       "RP returns an error response when the status endpoint session ID is invalid";
@@ -318,8 +393,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid status endpoint URL...");
-      const redirectUrl = await fetchRedirectUrl();
+      const redirectUrl = await fetchRedirectUrl(session);
       const invalidSessionUrl = replaceLastPathSegment(
         redirectUrl,
         "invalid-session-id-rpr-031",
@@ -344,7 +420,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-32 — Redirect URI expired sessions
   // -----------------------------------------------------------------------
 
-  test("RPR-32: Verify handling of expired sessions.", async () => {
+  test("RPR-32: Verify handling of expired sessions.", async ({ skip }) => {
     const log = baseLog.withTag("RPR-32");
     const DESCRIPTION =
       "RP returns an error response when the redirect URI session is expired";
@@ -352,8 +428,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
-      const redirectUrl = await fetchRedirectUrl();
+      const redirectUrl = await fetchRedirectUrl(session);
 
       log.info("→ Following redirect_uri once to consume the session...");
       const firstResponse = await fetchUrl(redirectUrl.href);
@@ -376,7 +453,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-33 — Redirect URI server errors
   // -----------------------------------------------------------------------
 
-  test("RPR-33: Test handling of server errors.", async () => {
+  test("RPR-33: Test handling of server errors.", async ({ skip }) => {
     const log = baseLog.withTag("RPR-33");
     const DESCRIPTION =
       "RP returns an error response when redirect URI processing fails server-side";
@@ -384,8 +461,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
-      const redirectUrl = await fetchRedirectUrl();
+      const redirectUrl = await fetchRedirectUrl(session);
       const serverErrorUrl = new URL(redirectUrl.href);
       serverErrorUrl.searchParams.set(
         "response_code",
@@ -412,7 +490,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-34 — Slow network conditions
   // -----------------------------------------------------------------------
 
-  test("RPR-34: Verify handling of slow network conditions.", async () => {
+  test("RPR-34: Verify handling of slow network conditions.", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-34");
     const DESCRIPTION =
       "RP provides the HTTP response within the maximum limit of 2 seconds";
@@ -420,8 +500,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Measuring redirect_uri HTTP response time...");
-      const redirectUrl = await fetchRedirectUrl();
+      const redirectUrl = await fetchRedirectUrl(session);
       const startedAt = performance.now();
       const response = await fetchUrl(redirectUrl.href);
       const durationMs = performance.now() - startedAt;
@@ -443,7 +524,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-40 — Relying Party Response malformed responses
   // -----------------------------------------------------------------------
 
-  test("RPR-40: Relying Party Response | RP rejects malformed authorization responses", async () => {
+  test("RPR-40: Relying Party Response | RP rejects malformed authorization responses", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-40");
     const DESCRIPTION =
       "RP returns an error response when the wallet response is malformed";
@@ -451,11 +534,12 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Posting a malformed JARM response to response_uri...");
       const malformedBody = new URLSearchParams({
         response: "malformed-response-rpr-040",
       });
-      const response = await postToResponseUri(validResponseUri, {
+      const response = await postToResponseUri(session.responseUri, {
         body: malformedBody.toString(),
       });
 
@@ -473,7 +557,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-42 — Status Endpoint session timeouts
   // -----------------------------------------------------------------------
 
-  test("RPR-42: Status Endpoint | RP returns an error response for timed-out sessions", async () => {
+  test("RPR-42: Status Endpoint | RP returns an error response for timed-out sessions", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-42");
     const DESCRIPTION =
       "RP returns an error response when the status endpoint session has timed out";
@@ -481,8 +567,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid status endpoint URL...");
-      const statusUrl = await fetchRedirectUrl();
+      const statusUrl = await fetchRedirectUrl(session);
 
       log.info("→ Accessing status endpoint once to complete the session...");
       const firstResponse = await fetchUrl(statusUrl.href);
@@ -505,7 +592,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-43 — Status Endpoint invalid status codes
   // -----------------------------------------------------------------------
 
-  test("RPR-43: Status Endpoint | RP rejects invalid status codes", async () => {
+  test("RPR-43: Status Endpoint | RP rejects invalid status codes", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-43");
     const DESCRIPTION =
       "RP returns an error response when the status endpoint receives an invalid status code";
@@ -513,8 +602,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid status endpoint URL...");
-      const statusUrl = await fetchRedirectUrl();
+      const statusUrl = await fetchRedirectUrl(session);
       statusUrl.searchParams.set("response_code", "invalid-status-rpr-043");
       log.debug(
         `→ Accessing status endpoint with invalid code: ${statusUrl.href}`,
@@ -536,7 +626,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-44 — Redirect URI invalid user sessions
   // -----------------------------------------------------------------------
 
-  test("RPR-44: Redirect URI | RP rejects invalid user sessions", async () => {
+  test("RPR-44: Redirect URI | RP rejects invalid user sessions", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-44");
     const DESCRIPTION =
       "RP returns an error response when the redirect URI user session is invalid";
@@ -544,8 +636,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
-      const redirectUrl = await fetchRedirectUrl();
+      const redirectUrl = await fetchRedirectUrl(session);
       const invalidSessionUrl = replaceLastPathSegment(
         redirectUrl,
         "invalid-user-session-rpr-044",
@@ -570,7 +663,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-45 — Redirect URI unavailable services
   // -----------------------------------------------------------------------
 
-  test("RPR-45: Redirect URI | RP handles unavailable services with an error response", async () => {
+  test("RPR-45: Redirect URI | RP handles unavailable services with an error response", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-45");
     const DESCRIPTION =
       "RP returns an error response when redirect URI service handling is unavailable";
@@ -578,8 +673,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
-      const redirectUrl = await fetchRedirectUrl();
+      const redirectUrl = await fetchRedirectUrl(session);
       redirectUrl.searchParams.set("error", "temporarily_unavailable");
       redirectUrl.searchParams.set(
         "error_description",
@@ -605,7 +701,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-56 — Protected Resource Endpoint unauthorized session access
   // -----------------------------------------------------------------------
 
-  test("RPR-56: Protected Resource Endpoint | RP denies unauthorized session access", async () => {
+  test("RPR-56: Protected Resource Endpoint | RP denies unauthorized session access", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-56");
     const DESCRIPTION =
       "RP denies unauthorized access to protected resource endpoints";
@@ -615,10 +713,11 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info(
         "→ Running redirect step to get a valid protected resource URL...",
       );
-      const protectedResourceUrl = await fetchRedirectUrl();
+      const protectedResourceUrl = await fetchRedirectUrl(session);
       const unauthorizedUrl = replaceLastPathSegment(
         protectedResourceUrl,
         "unauthorized-session-rpr-056",
@@ -650,7 +749,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-57 — Redirect URI invalid redirect parameters
   // -----------------------------------------------------------------------
 
-  test("RPR-57: Redirect URI | RP returns an error response for invalid redirect parameters", async () => {
+  test("RPR-57: Redirect URI | RP returns an error response for invalid redirect parameters", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-57");
     const DESCRIPTION =
       "RP returns an error response when redirect parameters are invalid";
@@ -658,8 +759,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
-      const redirectUrl = await fetchRedirectUrl();
+      const redirectUrl = await fetchRedirectUrl(session);
       redirectUrl.searchParams.delete("response_code");
       redirectUrl.searchParams.set("state", "unexpected-state-rpr-057");
       redirectUrl.searchParams.set("error", "invalid_request");
@@ -687,7 +789,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-58 — Redirect URI redirect failures
   // -----------------------------------------------------------------------
 
-  test("RPR-58: Redirect URI | RP returns an error response for redirect failures", async () => {
+  test("RPR-58: Redirect URI | RP returns an error response for redirect failures", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-58");
     const DESCRIPTION =
       "RP returns an error response when redirect processing fails";
@@ -695,8 +799,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
-      const redirectUrl = await fetchRedirectUrl();
+      const redirectUrl = await fetchRedirectUrl(session);
       redirectUrl.searchParams.set("error", "server_error");
       redirectUrl.searchParams.set(
         "error_description",
@@ -726,7 +831,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-59 — Same Device Flow user cancellation
   // -----------------------------------------------------------------------
 
-  test("RPR-59: Same Device Flow | RP handles wallet cancellation with access_denied", async () => {
+  test("RPR-59: Same Device Flow | RP handles wallet cancellation with access_denied", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-59");
     const DESCRIPTION =
       "RP handles Same Device Flow cancellation through access_denied";
@@ -734,6 +841,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info(
         "→ Posting a wallet cancellation Authorization Error Response to response_uri...",
       );
@@ -741,7 +849,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
         error: "access_denied",
         error_description: "User cancelled the Same Device Flow",
       });
-      const response = await postToResponseUri(validResponseUri, {
+      const response = await postToResponseUri(session.responseUri, {
         body: errorBody.toString(),
         contentType: "application/x-www-form-urlencoded",
       });
@@ -765,7 +873,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-41 — Missing response parameters
   // -----------------------------------------------------------------------
 
-  test("RPR-41: Missing response parameters | RP rejects a response_uri POST that omits the 'response' parameter", async () => {
+  test("RPR-41: Missing response parameters | RP rejects a response_uri POST that omits the 'response' parameter", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-41");
     const DESCRIPTION =
       "RP correctly detects missing required response parameters";
@@ -773,10 +883,11 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Posting to response_uri without the 'response' parameter...");
       // Send an empty form body (missing required 'response' parameter)
       const emptyBody = new URLSearchParams();
-      const response = await postToResponseUri(validResponseUri, {
+      const response = await postToResponseUri(session.responseUri, {
         body: emptyBody.toString(),
       });
 
@@ -794,17 +905,20 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-64 — Response format errors
   // -----------------------------------------------------------------------
 
-  test("RPR-64: Response format errors | RP rejects a malformed form payload to response_uri", async () => {
+  test("RPR-64: Response format errors | RP rejects a malformed form payload to response_uri", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-64");
     const DESCRIPTION = "RP rejects malformed form/JARM payloads";
     log.start("Conformance test: Response format errors");
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info(
         "→ Posting raw garbage data to response_uri as form-urlencoded...",
       );
-      const response = await postToResponseUri(validResponseUri, {
+      const response = await postToResponseUri(session.responseUri, {
         body: "this-is-not-valid-form-data=!@#$%^&*()",
       });
 
@@ -822,7 +936,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-69 — Status Endpoint session expiration
   // -----------------------------------------------------------------------
 
-  test("RPR-69: Status Endpoint | RP returns an error response for expired sessions", async () => {
+  test("RPR-69: Status Endpoint | RP returns an error response for expired sessions", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-69");
     const DESCRIPTION =
       "RP returns an error response when the status endpoint session is expired";
@@ -830,8 +946,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid status endpoint URL...");
-      const statusUrl = await fetchRedirectUrl();
+      const statusUrl = await fetchRedirectUrl(session);
 
       log.info("→ Accessing status endpoint once to consume the session...");
       const firstResponse = await fetchUrl(statusUrl.href);
@@ -858,7 +975,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-70 — Status Endpoint session renewal errors
   // -----------------------------------------------------------------------
 
-  test("RPR-70: Status Endpoint | RP returns an error response for session renewal errors", async () => {
+  test("RPR-70: Status Endpoint | RP returns an error response for session renewal errors", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-70");
     const DESCRIPTION =
       "RP returns an error response when status endpoint session renewal fails";
@@ -866,8 +985,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid status endpoint URL...");
-      const renewalUrl = await fetchRedirectUrl();
+      const renewalUrl = await fetchRedirectUrl(session);
       renewalUrl.searchParams.set(
         "response_code",
         "invalid-renewal-response-code-rpr-070",
@@ -897,7 +1017,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-71 — Redirect URI redirect loop errors
   // -----------------------------------------------------------------------
 
-  test("RPR-71: Redirect URI | RP returns an error response for redirect loop errors", async () => {
+  test("RPR-71: Redirect URI | RP returns an error response for redirect loop errors", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-71");
     const DESCRIPTION =
       "RP returns an error response when redirect loop handling fails";
@@ -905,8 +1027,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
-      const redirectUrl = await fetchRedirectUrl();
+      const redirectUrl = await fetchRedirectUrl(session);
       redirectUrl.searchParams.set(
         "response_code",
         "redirect-loop-response-code-rpr-071",
@@ -936,7 +1059,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-72 — Redirect URI redirect security errors
   // -----------------------------------------------------------------------
 
-  test("RPR-72: Redirect URI | RP returns an error response for redirect security errors", async () => {
+  test("RPR-72: Redirect URI | RP returns an error response for redirect security errors", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-72");
     const DESCRIPTION =
       "RP returns an error response when redirect security validation fails";
@@ -944,8 +1069,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
-      const redirectUrl = await fetchRedirectUrl();
+      const redirectUrl = await fetchRedirectUrl(session);
       redirectUrl.searchParams.set(
         "response_code",
         "redirect-security-response-code-rpr-072",
@@ -975,18 +1101,21 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-98 — Error response content type
   // -----------------------------------------------------------------------
 
-  test("RPR-98: Error response content type | RP returns application/json for error responses on response_uri", async () => {
+  test("RPR-98: Error response content type | RP returns application/json for error responses on response_uri", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-98");
     const DESCRIPTION = "RP returns application/json for error responses";
     log.start("Conformance test: Error response content type");
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Sending invalid request to response_uri to trigger error...");
       const formBody = new URLSearchParams({
         response: "deliberately-invalid-jwe-for-error-trigger",
       });
-      const response = await postToResponseUri(validResponseUri, {
+      const response = await postToResponseUri(session.responseUri, {
         body: formBody.toString(),
       });
 
@@ -1013,18 +1142,21 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-99 — Error response parameters
   // -----------------------------------------------------------------------
 
-  test("RPR-99: Error response parameters | RP includes error and error_description in error responses", async () => {
+  test("RPR-99: Error response parameters | RP includes error and error_description in error responses", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-99");
     const DESCRIPTION = "RP includes error and error_description parameters";
     log.start("Conformance test: Error response parameters");
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Sending invalid request to response_uri to trigger error...");
       const formBody = new URLSearchParams({
         response: "deliberately-invalid-jwe-for-error-trigger",
       });
-      const response = await postToResponseUri(validResponseUri, {
+      const response = await postToResponseUri(session.responseUri, {
         body: formBody.toString(),
       });
 
@@ -1056,7 +1188,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-108 — Authorization Error Response handling
   // -----------------------------------------------------------------------
 
-  test("RPR-108: Authorization Error Response handling | RP correctly handles explicit authorization error from wallet", async () => {
+  test("RPR-108: Authorization Error Response handling | RP correctly handles explicit authorization error from wallet", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-108");
     const DESCRIPTION =
       "RP correctly handles explicit authorization error from wallet";
@@ -1064,6 +1198,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Posting an explicit authorization error to response_uri...");
 
       // Send an OAuth 2.0 error response per OpenID4VP spec instead of a success JARM
@@ -1071,7 +1206,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
         error: "access_denied",
         error_description: "User denied the presentation request",
       });
-      const response = await postToResponseUri(validResponseUri, {
+      const response = await postToResponseUri(session.responseUri, {
         body: errorBody.toString(),
       });
 
@@ -1108,7 +1243,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-109 — Authorization Error Response encoding
   // -----------------------------------------------------------------------
 
-  test("RPR-109: Authorization Error Response encoding | RP parses authorization errors over application/x-www-form-urlencoded", async () => {
+  test("RPR-109: Authorization Error Response encoding | RP parses authorization errors over application/x-www-form-urlencoded", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-109");
     const DESCRIPTION =
       "RP parses authorization generic errors over x-www-form-urlencoded";
@@ -1116,13 +1253,14 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info("→ Posting authorization error as x-www-form-urlencoded...");
       const errorBody = new URLSearchParams({
         error: "invalid_request",
         error_description: "Wallet could not satisfy the requested credentials",
         state: "conformance-test-state-rpr-109",
       });
-      const response = await postToResponseUri(validResponseUri, {
+      const response = await postToResponseUri(session.responseUri, {
         body: errorBody.toString(),
         contentType: "application/x-www-form-urlencoded",
       });
@@ -1159,7 +1297,9 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   // RPR-114 — Validation error response on response_uri
   // -----------------------------------------------------------------------
 
-  test("RPR-114: Validation error response on response_uri | RP returns correct error structure upon wallet submission failure", async () => {
+  test("RPR-114: Validation error response on response_uri | RP returns correct error structure upon wallet submission failure", async ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-114");
     const DESCRIPTION =
       "RP returns correct error structure upon wallet submission failure";
@@ -1167,6 +1307,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      const session = await openSession(log, skip);
       log.info(
         "→ Posting a structurally valid but semantically wrong JARM to trigger validation error...",
       );
@@ -1175,7 +1316,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
         response:
           "eyJhbGciOiJFQ0RILUVTLN0.ZW5jcnlwdGVk.aXY.Y2lwaGVydGV4dA.dGFn",
       });
-      const response = await postToResponseUri(validResponseUri, {
+      const response = await postToResponseUri(session.responseUri, {
         body: formBody.toString(),
       });
 

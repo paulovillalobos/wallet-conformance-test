@@ -21,6 +21,8 @@ export interface RequestedPresentation {
   id: string;
 }
 
+export type RpSessionResult<T> = { session: T } | { skipReason: string };
+
 export interface SdJwtKbJwtPresentation {
   id: string;
   kbJwt: string;
@@ -57,6 +59,47 @@ export function assertVpTokenRecord(
   if (!vpToken || typeof vpToken !== "object" || Array.isArray(vpToken)) {
     throw new Error("vp_token must be an object keyed by DCQL credential id");
   }
+}
+
+// Gives each test its own Relying Party session, since an RP may accept one
+// response per session (OpenID4VP 1.0 §13.3). A static authorize_request_url
+// that cannot open a new session, or serves a used one, skips the test.
+export function createRpSessionSource<T>(options: {
+  first: T;
+  hasSessionScript: boolean;
+  open: () => Promise<T>;
+  sessionKey: (session: T) => string;
+}): () => Promise<RpSessionResult<T>> {
+  let firstTaken = false;
+  const usedKeys = new Set([options.sessionKey(options.first)]);
+  const skipReason = (why: string) => ({
+    skipReason:
+      "Skipping because this test needs its own Relying Party session and the static " +
+      `presentation.authorize_request_url ${why}. ` +
+      "Set presentation.authorize_request_script so that each test gets a new authorization request URL",
+  });
+  return async () => {
+    if (!firstTaken) {
+      firstTaken = true;
+      return { session: options.first };
+    }
+    let session: T;
+    try {
+      session = await options.open();
+    } catch (error) {
+      if (options.hasSessionScript) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      return skipReason(`could not open another one (${message})`);
+    }
+    const key = options.sessionKey(session);
+    if (!options.hasSessionScript && usedKeys.has(key)) {
+      return skipReason(
+        "served the Request Object of a session an earlier test already used (same nonce and state)",
+      );
+    }
+    usedKeys.add(key);
+    return { session };
+  };
 }
 
 // Encrypts a crafted response payload for an RP session as the wallet encrypted
