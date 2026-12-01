@@ -2,6 +2,7 @@ import type { Jwk } from "@pagopa/io-wallet-oauth2";
 
 import {
   encryptForRpSession,
+  federationEntityIdFromClientId,
   findRpEncryptionKey,
   readRpSessionEncryption,
 } from "#/helpers/rp-presentation";
@@ -135,5 +136,26 @@ describe("encryptForRpSession", () => {
       enc: "A128GCM",
       jwk: jarm.encryptionJwk,
     });
+  });
+});
+
+describe("federationEntityIdFromClientId", () => {
+  it("returns the Entity Identifier of an openid_federation or plain https client_id", () => {
+    expect(
+      federationEntityIdFromClientId(
+        "openid_federation:https://relying-party.example.org",
+      ),
+    ).toBe("https://relying-party.example.org");
+    expect(
+      federationEntityIdFromClientId("https://relying-party.example.org"),
+    ).toBe("https://relying-party.example.org");
+  });
+
+  it("returns undefined for an x509_hash client_id (RPR-03 does not compare it with sub)", () => {
+    expect(
+      federationEntityIdFromClientId(
+        "x509_hash:Uvo3HtuIxuhC92rShpgqcT3YXwrqRxWEviRiA0OZszk",
+      ),
+    ).toBeUndefined();
   });
 });

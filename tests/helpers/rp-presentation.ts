@@ -1,5 +1,9 @@
 import type { Jwk } from "@pagopa/io-wallet-oauth2";
 
+import {
+  ClientIdPrefix,
+  extractClientIdPrefix,
+} from "@pagopa/io-wallet-oid4vp";
 import { decodeSdJwt } from "@sd-jwt/core";
 import { digest } from "@sd-jwt/crypto-nodejs";
 import { decodeProtectedHeader } from "jose";
@@ -67,6 +71,17 @@ export async function encryptForRpSession(
     payload,
   );
   return jwe;
+}
+
+// Returns the federation Entity Identifier named by an RP client_id: the part after
+// the openid_federation prefix, or a plain https client_id (V1_0). An x509_hash
+// client_id is a certificate hash, not an Entity Identifier, so it never equals the
+// Entity Configuration sub; undefined is returned for it.
+export function federationEntityIdFromClientId(
+  clientId: string,
+): string | undefined {
+  const { clientId: identifier, prefix } = extractClientIdPrefix(clientId);
+  return prefix === ClientIdPrefix.X509_HASH ? undefined : identifier;
 }
 
 // RPR-13 accepts the JARM encryption key either from the RP's federation JWKS or from an

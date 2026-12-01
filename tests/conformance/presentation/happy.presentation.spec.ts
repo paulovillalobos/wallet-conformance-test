@@ -4,6 +4,7 @@ import { assertPresentationFlowSuccess } from "#/helpers/flow-assertion-helpers"
 import {
   assertSignedPresentation,
   assertVpTokenRecord,
+  federationEntityIdFromClientId,
   findRpEncryptionKey,
   isCompactJwt,
   normalizePresentationArray,
@@ -317,17 +318,26 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
         );
       }
 
-      // The client_id should match the issuer from the entity statement
-      // (both may carry an openid_federation: prefix — compare the bare URI).
+      // A federation client_id must match the Entity Configuration sub (both may
+      // carry an openid_federation: prefix — compare the bare URI). An x509_hash
+      // client_id is a certificate hash and is not compared with sub.
       log.debug(`  Expected: ${issuer}`);
       log.debug(`  Actual: ${parsedQrCode.clientId}`);
-      const rawClientId = parsedQrCode.clientId;
-      const extractedClientId = extractClientIdPrefix(rawClientId).clientId;
-      const expectedIssuer = extractClientIdPrefix(issuer).clientId;
-      log.debug(`  Extracted client_id: ${extractedClientId}`);
-      log.debug(`  Extracted issuer: ${expectedIssuer}`);
+      const extractedClientId = federationEntityIdFromClientId(
+        parsedQrCode.clientId,
+      );
+      const expectedIssuer =
+        extractedClientId === undefined
+          ? undefined
+          : extractClientIdPrefix(issuer).clientId;
+      log.debug(`  Extracted client_id: ${extractedClientId ?? "(x509_hash)"}`);
+      log.debug(`  Extracted issuer: ${expectedIssuer ?? "(not compared)"}`);
       expect(extractedClientId).toBe(expectedIssuer);
-      log.debug("  ✅ client_id matches entity statement issuer");
+      log.debug(
+        extractedClientId === undefined
+          ? "  client_id uses the x509_hash prefix: not compared with the entity statement issuer"
+          : "  ✅ client_id matches entity statement issuer",
+      );
 
       log.debug("→ Checking request_uri format and domain validity...");
       expect(parsedQrCode?.requestUri).toBeDefined();
