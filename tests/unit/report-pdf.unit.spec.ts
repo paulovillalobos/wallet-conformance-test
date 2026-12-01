@@ -48,4 +48,21 @@ describe("renderPdf", () => {
     expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
     expect(puppeteerMocks.close).toHaveBeenCalledOnce();
   });
+
+  test("points to the system Chromium, not pnpm rebuild, when PUPPETEER_EXECUTABLE_PATH is set", async () => {
+    vi.stubEnv("PUPPETEER_EXECUTABLE_PATH", "/usr/bin/chromium");
+    puppeteerMocks.launch.mockRejectedValue(new Error("spawn ENOENT"));
+
+    const rendering = renderPdf("<p>report</p>");
+
+    await expect(rendering).rejects.toThrow("/usr/bin/chromium");
+    await expect(rendering).rejects.not.toThrow("pnpm rebuild");
+  });
+
+  test("suggests rebuilding puppeteer when it uses its bundled Chromium", async () => {
+    vi.stubEnv("PUPPETEER_EXECUTABLE_PATH", "");
+    puppeteerMocks.launch.mockRejectedValue(new Error("spawn ENOENT"));
+
+    await expect(renderPdf("<p>report</p>")).rejects.toThrow("pnpm rebuild");
+  });
 });

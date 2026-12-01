@@ -30,10 +30,16 @@ export async function renderPdf(html: string): Promise<Buffer> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
 
-    throw new Error(
-      `Unable to render PDF report: ${message}. Ensure puppeteer's bundled Chromium was downloaded correctly (run "pnpm rebuild puppeteer" if needed).`,
-      { cause: error },
-    );
+    // The Docker image uses the system Chromium (PUPPETEER_EXECUTABLE_PATH) and
+    // skips the bundled download, so rebuilding puppeteer cannot help there.
+    const executablePath = process.env.PUPPETEER_EXECUTABLE_PATH;
+    const hint = executablePath
+      ? `Ensure the Chromium at ${executablePath} (PUPPETEER_EXECUTABLE_PATH) is installed and starts.`
+      : `Ensure puppeteer's bundled Chromium was downloaded correctly (run "pnpm rebuild puppeteer" if needed).`;
+
+    throw new Error(`Unable to render PDF report: ${message}. ${hint}`, {
+      cause: error,
+    });
   } finally {
     if (browser) {
       await browser.close();
