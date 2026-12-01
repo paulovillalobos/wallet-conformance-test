@@ -260,7 +260,7 @@ function addCommonOptions(command: Command): Command {
     )
     .option(
       "--trust-anchor-verify <bool>",
-      "Set to false to skip tests that require Trust Anchor verification (CI_003, CI_004, RPR-10). Defaults to true (env: CONFIG_TRUST_ANCHOR_VERIFY).",
+      "Set to true to run the tests that require Trust Anchor verification (CI_003, CI_004, RPR-10). Defaults to false, as in config.example.ini (env: CONFIG_TRUST_ANCHOR_VERIFY).",
       (val) => val !== "false",
     )
     .option(

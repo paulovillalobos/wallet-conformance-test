@@ -103,7 +103,8 @@ export const configSchema = z.object({
   trust_anchor: z.object({
     port: z.coerce.number(),
     tls_cert_dir: z.string().optional(),
-    verify: zBooleanFromString.optional().default(true),
+    // Same default as config.example.ini, the base layer of every run.
+    verify: zBooleanFromString.optional().default(false),
   }),
   wallet: z.object({
     backup_storage_path: z.string(),

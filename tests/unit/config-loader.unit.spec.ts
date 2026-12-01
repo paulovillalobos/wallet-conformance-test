@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -398,5 +404,30 @@ describe("loadConfigWithHierarchy – path resolution", () => {
     expect(config.steps_mapping.mapping.HappyFlowIssuance).toBe(
       path.join(process.cwd(), "cli-steps/issuance"),
     );
+  });
+});
+
+describe("loadConfigWithHierarchy – defaults", () => {
+  it("skips Trust Anchor verification by default, as config.example.ini does", () => {
+    expect(loadConfigWithHierarchy({}, DEFAULT_INI).trust_anchor.verify).toBe(
+      false,
+    );
+  });
+
+  it("keeps the same trust_anchor.verify default when the base INI omits it", () => {
+    const baseIni = path.join(process.cwd(), "base.ini");
+    writeFileSync(
+      baseIni,
+      readFileSync(DEFAULT_INI, "utf8").replace(/^verify = .*$/m, ""),
+    );
+
+    // A custom INI replaces the package config.ini layer, which sets verify.
+    const customIni = path.join(process.cwd(), "custom.ini");
+    writeFileSync(customIni, "[logging]\nlog_level = INFO\n");
+
+    expect(
+      loadConfigWithHierarchy({ fileIni: customIni }, baseIni).trust_anchor
+        .verify,
+    ).toBe(false);
   });
 });
