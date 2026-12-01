@@ -71,7 +71,9 @@ testConfigs.forEach((testConfig) => {
     // CI_137 — Mdoc Credential CBOR Encoding Validation
     // =======================================================================
 
-    test("CI_137: Mdoc Credential Format | Data elements are CBOR-encoded per RFC 8949 / ISO 18013-5", async () => {
+    test("CI_137: Mdoc Credential Format | Data elements are CBOR-encoded per RFC 8949 / ISO 18013-5", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_137");
       const DESCRIPTION =
         "Mdoc credential bytes are well-formed CBOR: top-level item is a CBOR map, nameSpaces entries are Tag 24 byte strings that re-decode to valid IssuerSignedItem maps, and issuerAuth protected header is a CBOR-encoded alg map";
@@ -86,7 +88,7 @@ testConfigs.forEach((testConfig) => {
 
         if (mdocCredentials.length === 0) {
           log.debug("→ CI_137 skipped: no mdoc credentials found");
-          testSuccess = true;
+          skip("no mdoc credentials found");
           return;
         }
 
@@ -227,7 +229,9 @@ testConfigs.forEach((testConfig) => {
     // CI_138 — Mdoc Component Structure Organisation
     // =======================================================================
 
-    test("CI_138: Mdoc Component Structure | Digital Credential issuerAuth unprotected header contains x5chain (label 33) and MSO valueDigests cross-references all nameSpaces entries", async () => {
+    test("CI_138: Mdoc Component Structure | Digital Credential issuerAuth unprotected header contains x5chain (label 33) and MSO valueDigests cross-references all nameSpaces entries", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_138");
       const DESCRIPTION =
         "Mdoc Digital Credential: issuerAuth unprotected header contains x5chain (label 33) per RFC 9360, and MSO valueDigests cross-references all nameSpaces entries";
@@ -242,7 +246,7 @@ testConfigs.forEach((testConfig) => {
 
         if (mdocCredentials.length === 0) {
           log.debug("→ CI_138 skipped: no mdoc credentials found");
-          testSuccess = true;
+          skip("no mdoc credentials found");
           return;
         }
 
@@ -374,7 +378,9 @@ testConfigs.forEach((testConfig) => {
     // CI_139 — Mdoc Credential MSO Digest Integrity Validation
     // =======================================================================
 
-    test("CI_139: Mdoc Credential MSO Digest Integrity | The MSO correctly stores cryptographic digests of attributes within nameSpaces, enabling Relying Parties to validate disclosed attributes against corresponding digestID values while maintaining privacy of undisclosed information", async () => {
+    test("CI_139: Mdoc Credential MSO Digest Integrity | The MSO correctly stores cryptographic digests of attributes within nameSpaces, enabling Relying Parties to validate disclosed attributes against corresponding digestID values while maintaining privacy of undisclosed information", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_139");
       const DESCRIPTION =
         "Mdoc Credential MSO Digest Integrity | The MSO correctly stores cryptographic digests of attributes within nameSpaces, enabling Relying Parties to validate disclosed attributes against corresponding digestID values while maintaining privacy of undisclosed information";
@@ -389,7 +395,7 @@ testConfigs.forEach((testConfig) => {
 
         if (mdocCredentials.length === 0) {
           log.debug("→ CI_139 skipped: no mdoc credentials found");
-          testSuccess = true;
+          skip("no mdoc credentials found");
           return;
         }
 
@@ -544,7 +550,9 @@ testConfigs.forEach((testConfig) => {
     // CI_140 — Mdoc-CBOR Digital Credential Required Structure
     // =======================================================================
 
-    test("CI_140: Mdoc Credential Format | The mdoc-CBOR Digital Credential successfully conforms to the required structure (nameSpaces map per ISO 18013-5 §8.3.2.1.2 and issuerAuth COSE_Sign1 per ISO 18013-5 §9.1.2.4)", async () => {
+    test("CI_140: Mdoc Credential Format | The mdoc-CBOR Digital Credential successfully conforms to the required structure (nameSpaces map per ISO 18013-5 §8.3.2.1.2 and issuerAuth COSE_Sign1 per ISO 18013-5 §9.1.2.4)", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_140");
       const DESCRIPTION =
         "The mdoc-CBOR Digital Credential successfully conforms to the required structure as specified in the compliance table: nameSpaces is a CBOR map of namespaces containing the defined data elements (ISO 18013-5 §8.3.2.1.2), and issuerAuth is a COSE_Sign1 structure carrying the Mobile Security Object (MSO) issued by the Credential Issuer (ISO 18013-5 §9.1.2.4)";
@@ -559,7 +567,7 @@ testConfigs.forEach((testConfig) => {
 
         if (mdocCredentials.length === 0) {
           log.debug("→ CI_140 skipped: no mdoc credentials found");
-          testSuccess = true;
+          skip("no mdoc credentials found");
           return;
         }
 
@@ -716,7 +724,9 @@ testConfigs.forEach((testConfig) => {
     // CI_141 — Mdoc nameSpaces entries uniquely identified by name
     // =======================================================================
 
-    test("CI_141: Mdoc Credential Format | nameSpaces contains one or more entries, each identified by a unique name (ISO 18013-5 §8.3.2.1.2 / §7.1)", async () => {
+    test("CI_141: Mdoc Credential Format | nameSpaces contains one or more entries, each identified by a unique name (ISO 18013-5 §8.3.2.1.2 / §7.1)", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_141");
       const DESCRIPTION =
         "The nameSpaces map correctly contains one or more nameSpace entries, each properly identified by a unique, non-empty text-string name for organized data categorization";
@@ -731,7 +741,7 @@ testConfigs.forEach((testConfig) => {
 
         if (mdocCredentials.length === 0) {
           log.debug("→ CI_141 skipped: no mdoc credentials found");
-          testSuccess = true;
+          skip("no mdoc credentials found");
           return;
         }
 
@@ -816,7 +826,9 @@ testConfigs.forEach((testConfig) => {
     //         (#6.24(bstr .cbor))
     // =======================================================================
 
-    test("CI_142: Mdoc Credential Format | Within each nameSpace, one or more IssuerSignedItemBytes are correctly encoded as CBOR byte strings with Tag 24 (#6.24(bstr .cbor))", async () => {
+    test("CI_142: Mdoc Credential Format | Within each nameSpace, one or more IssuerSignedItemBytes are correctly encoded as CBOR byte strings with Tag 24 (#6.24(bstr .cbor))", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_142");
       const DESCRIPTION =
         "Within each nameSpace, one or more IssuerSignedItemBytes are correctly encoded as CBOR byte strings with Tag 24 (#6.24(bstr .cbor)), appearing as 24(<<...>>) in diagnostic notation";
@@ -831,7 +843,7 @@ testConfigs.forEach((testConfig) => {
 
         if (mdocCredentials.length === 0) {
           log.debug("→ CI_142 skipped: no mdoc credentials found");
-          testSuccess = true;
+          skip("no mdoc credentials found");
           return;
         }
 
@@ -927,7 +939,9 @@ testConfigs.forEach((testConfig) => {
     //         (digestID, random, elementIdentifier, elementValue)
     // =======================================================================
 
-    test("CI_143: Mdoc Credential Format | Each IssuerSignedItemBytes contains all required attributes (digestID, random, elementIdentifier, elementValue) per ISO 18013-5 §9.1.2.5 / §8.3.2.1.2.3", async () => {
+    test("CI_143: Mdoc Credential Format | Each IssuerSignedItemBytes contains all required attributes (digestID, random, elementIdentifier, elementValue) per ISO 18013-5 §9.1.2.5 / §8.3.2.1.2.3", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_143");
       const DESCRIPTION =
         "Each IssuerSignedItemBytes successfully represents the disclosure information for the corresponding digests within the MSO and contains all the attributes specified in the compliance table: digestID (uint), random (bstr), elementIdentifier (tstr), elementValue (any)";
@@ -942,7 +956,7 @@ testConfigs.forEach((testConfig) => {
 
         if (mdocCredentials.length === 0) {
           log.debug("→ CI_143 skipped: no mdoc credentials found");
-          testSuccess = true;
+          skip("no mdoc credentials found");
           return;
         }
 
@@ -1226,7 +1240,9 @@ testConfigs.forEach((testConfig) => {
       log.debug(`  ✓ expiry_date present and valid type`);
     }
 
-    test("CI_144: Mdoc Element Identifiers | All elementIdentifiers defined in the attribute table are properly included in the mdoc-CBOR Digital Credential within their respective nameSpaces", async () => {
+    test("CI_144: Mdoc Element Identifiers | All elementIdentifiers defined in the attribute table are properly included in the mdoc-CBOR Digital Credential within their respective nameSpaces", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_144");
       const DESCRIPTION =
         "All elementIdentifiers in the elementIdentifiers attribute table are properly included in the Digital Credential encoded in mdoc-CBOR within their respective nameSpaces, unless otherwise specified";
@@ -1241,7 +1257,7 @@ testConfigs.forEach((testConfig) => {
 
         if (mdocCredentials.length === 0) {
           log.debug("→ CI_144 skipped: no mdoc credentials found");
-          testSuccess = true;
+          skip("no mdoc credentials found");
           return;
         }
 
@@ -1264,7 +1280,9 @@ testConfigs.forEach((testConfig) => {
     //         signature all correctly structured)
     // =======================================================================
 
-    test("CI_145: Mdoc IssuerAuth COSE Sign1 | The issuerAuth successfully represents the Mobile Security Object as a properly formatted COSE Sign1 Document according to RFC 9052, containing the complete required data structure with: protected header, unprotected header, payload and signature components", async () => {
+    test("CI_145: Mdoc IssuerAuth COSE Sign1 | The issuerAuth successfully represents the Mobile Security Object as a properly formatted COSE Sign1 Document according to RFC 9052, containing the complete required data structure with: protected header, unprotected header, payload and signature components", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_145");
       const DESCRIPTION =
         "The issuerAuth successfully represents the Mobile Security Object as a properly formatted COSE Sign1 Document according to RFC 9052, containing the complete required data structure with: protected header, unprotected header, payload and signature components";
@@ -1279,7 +1297,7 @@ testConfigs.forEach((testConfig) => {
 
         if (mdocCredentials.length === 0) {
           log.debug("→ CI_145 skipped: no mdoc credentials found");
-          testSuccess = true;
+          skip("no mdoc credentials found");
           return;
         }
 
@@ -1404,7 +1422,7 @@ testConfigs.forEach((testConfig) => {
     test(
       "CI_146: Mdoc Credential Format | The protected header successfully contains " +
         "the `alg` parameter (label 1, int) properly encoded as a CBOR integer per RFC 9053",
-      async () => {
+      async ({ skip }) => {
         const log = baseLog.withTag("CI_146");
         const DESCRIPTION =
           "The issuerAuth COSE_Sign1 protected header contains label 1 (alg) encoded as " +
@@ -1424,7 +1442,7 @@ testConfigs.forEach((testConfig) => {
 
           if (mdocCredentials.length === 0) {
             log.debug("→ CI_146 skipped: no mdoc credentials found");
-            testSuccess = true;
+            skip("no mdoc credentials found");
             return;
           }
 
@@ -1506,7 +1524,7 @@ testConfigs.forEach((testConfig) => {
     test(
       "CI_147: Mdoc Credential Format | The protected header successfully contains " +
         "the required signature algorithm parameter (ESP256=-9, ESP384=-51, ESP512=-52 per IT-Wallet mdoc profile / RFC 9864)",
-      async () => {
+      async ({ skip }) => {
         const log = baseLog.withTag("CI_147");
         const DESCRIPTION =
           "The issuerAuth COSE_Sign1 protected header alg parameter (label 1) contains " +
@@ -1534,7 +1552,7 @@ testConfigs.forEach((testConfig) => {
 
           if (mdocCredentials.length === 0) {
             log.debug("→ CI_147 skipped: no mdoc credentials found");
-            testSuccess = true;
+            skip("no mdoc credentials found");
             return;
           }
 
@@ -1603,7 +1621,7 @@ testConfigs.forEach((testConfig) => {
     test(
       "CI_147a: Mdoc Credential Format | The protected header does not contain " +
         "elements different from the signature algorithm (RFC 9052 §3.1 / ISO 18013-5 §9.1.2.4)",
-      async () => {
+      async ({ skip }) => {
         const log = baseLog.withTag("CI_147a");
         const DESCRIPTION =
           "The issuerAuth COSE_Sign1 protected header contains only the alg parameter " +
@@ -1623,7 +1641,7 @@ testConfigs.forEach((testConfig) => {
 
           if (mdocCredentials.length === 0) {
             log.debug("→ CI_147a skipped: no mdoc credentials found");
-            testSuccess = true;
+            skip("no mdoc credentials found");
             return;
           }
 
@@ -1692,7 +1710,7 @@ testConfigs.forEach((testConfig) => {
         "the unprotected header contains the optional parameters with correct CBOR types: " +
         "label 4 (kid, tstr) identifying the Issuer JWK for OpenID Federation, " +
         "and label 33 (x5chain, array) carrying the X.509 certificate chain for X.509-based authentication",
-      async () => {
+      async ({ skip }) => {
         const log = baseLog.withTag("CI_148");
         const DESCRIPTION =
           "The issuerAuth COSE_Sign1 unprotected header optional parameters have the correct CBOR types: " +
@@ -1714,7 +1732,7 @@ testConfigs.forEach((testConfig) => {
 
           if (mdocCredentials.length === 0) {
             log.debug("→ CI_148 skipped: no mdoc credentials found");
-            testSuccess = true;
+            skip("no mdoc credentials found");
             return;
           }
 
@@ -1823,7 +1841,7 @@ testConfigs.forEach((testConfig) => {
     test(
       "CI_148a: Mdoc IssuerAuth Unprotected Header | The x5chain is correctly " +
         "included in the unprotected header (label 33) per RFC 9360 and ISO 18013-5 §9.1.2.4",
-      async () => {
+      async ({ skip }) => {
         const log = baseLog.withTag("CI_148a");
         const DESCRIPTION =
           "The issuerAuth COSE_Sign1 unprotected header contains the x5chain " +
@@ -1844,7 +1862,7 @@ testConfigs.forEach((testConfig) => {
 
           if (mdocCredentials.length === 0) {
             log.debug("→ CI_148a skipped: no mdoc credentials found");
-            testSuccess = true;
+            skip("no mdoc credentials found");
             return;
           }
 
@@ -1971,7 +1989,7 @@ testConfigs.forEach((testConfig) => {
         "MobileSecurityObject properly encoded as a byte string (bstr) using CBOR " +
         "Tag 24, with the content-type COSE Sign header parameter correctly " +
         "excluded from the structure",
-      async () => {
+      async ({ skip }) => {
         const log = baseLog.withTag("CI_149");
         const DESCRIPTION =
           "The payload successfully contains the MobileSecurityObject properly " +
@@ -1992,7 +2010,7 @@ testConfigs.forEach((testConfig) => {
 
           if (mdocCredentials.length === 0) {
             log.debug("→ CI_149 skipped: no mdoc credentials found");
-            testSuccess = true;
+            skip("no mdoc credentials found");
             return;
           }
 
@@ -2126,7 +2144,9 @@ testConfigs.forEach((testConfig) => {
     // CI_150 — MobileSecurityObject Required Attributes
     // =======================================================================
 
-    test("CI_150: Mdoc IssuerAuth MSO | The MobileSecurityObject successfully contains all required attributes as specified in the compliance table (ISO 18013-5 §9.1.2.4)", async () => {
+    test("CI_150: Mdoc IssuerAuth MSO | The MobileSecurityObject successfully contains all required attributes as specified in the compliance table (ISO 18013-5 §9.1.2.4)", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_150");
       const DESCRIPTION =
         'The MobileSecurityObject successfully contains all required attributes as specified in the compliance table: version ("1.0"), digestAlgorithm (SHA-256/384/512), valueDigests, deviceKeyInfo with deviceKey, docType, and validityInfo with signed/validFrom/validUntil (ISO 18013-5 §9.1.2.4)';
@@ -2141,7 +2161,7 @@ testConfigs.forEach((testConfig) => {
 
         if (mdocCredentials.length === 0) {
           log.debug("→ CI_150 skipped: no mdoc credentials found");
-          testSuccess = true;
+          skip("no mdoc credentials found");
           return;
         }
 

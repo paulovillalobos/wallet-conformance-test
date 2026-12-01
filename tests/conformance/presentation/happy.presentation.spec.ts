@@ -430,7 +430,9 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     }
   });
 
-  test("RPR-07: Relying Party accepts Wallet Instance metadata via POST and replies with an updated Request Object.", () => {
+  test("RPR-07: Relying Party accepts Wallet Instance metadata via POST and replies with an updated Request Object.", ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-07");
 
     log.start(
@@ -450,7 +452,9 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
         log.debug(
           `  ℹ request_uri_method is ${requestUriMethod}; POST metadata exchange validation is not applicable`,
         );
-        testSuccess = true;
+        skip(
+          `request_uri_method is ${requestUriMethod}; POST metadata exchange validation is not applicable`,
+        );
         return;
       }
 
@@ -530,7 +534,9 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
       log.testCompleted(DESCRIPTION, testSuccess);
     }
   });
-  test("RPR-87: Request URI POST Method | Wallet Instance metadata is sent as form-encoded POST.", () => {
+  test("RPR-87: Request URI POST Method | Wallet Instance metadata is sent as form-encoded POST.", ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-87");
 
     log.start(
@@ -551,7 +557,9 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
         log.debug(
           `  ℹ request_uri_method is ${requestUriMethod}; POST metadata exchange validation is not applicable`,
         );
-        testSuccess = true;
+        skip(
+          `request_uri_method is ${requestUriMethod}; POST metadata exchange validation is not applicable`,
+        );
         return;
       }
 
@@ -645,7 +653,9 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     }
   });
 
-  test("RPR-08: Relying Party issues the Request Object via HTTP GET response.", () => {
+  test("RPR-08: Relying Party issues the Request Object via HTTP GET response.", ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-08");
 
     log.start(
@@ -665,7 +675,9 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
         log.debug(
           `  ℹ request_uri_method is ${requestUriMethod}; GET metadata exchange validation is not applicable`,
         );
-        testSuccess = true;
+        skip(
+          `request_uri_method is ${requestUriMethod}; GET metadata exchange validation is not applicable`,
+        );
         return;
       }
 
@@ -1479,7 +1491,9 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     }
   });
 
-  test("RPR-81: Wallet Nonce | Relying Party checks wallet_nonce when present", () => {
+  test("RPR-81: Wallet Nonce | Relying Party checks wallet_nonce when present", ({
+    skip,
+  }) => {
     const log = baseLog.withTag("RPR-81");
 
     log.start("Conformance test: Verifying wallet_nonce binding");
@@ -1502,7 +1516,9 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
         log.debug(
           "  ℹ Request Object does not include wallet_nonce; validation is not applicable",
         );
-        testSuccess = true;
+        skip(
+          "Request Object does not include wallet_nonce; validation is not applicable",
+        );
         return;
       }
 
@@ -1552,7 +1568,9 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
         log.debug(
           "  ℹ response_types_supported is not present; validation is not applicable",
         );
-        testSuccess = true;
+        skip(
+          "response_types_supported is not present; validation is not applicable",
+        );
         return;
       }
 

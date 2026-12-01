@@ -111,7 +111,9 @@ testConfigs.forEach((testConfig) => {
     // CI_120 — SD-JWT Signature Verification
     // =======================================================================
 
-    test("CI_120: Signature of the SD-JWT credential | Credential is signed using the Issuer's private key.", async () => {
+    test("CI_120: Signature of the SD-JWT credential | Credential is signed using the Issuer's private key.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_120");
       const DESCRIPTION =
         "SD-JWT credential is signed using the Issuer's private key";
@@ -125,7 +127,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_120 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -177,7 +179,9 @@ testConfigs.forEach((testConfig) => {
     // CI_121 — SD-JWT Type Metadata Provision
     // =======================================================================
 
-    test("CI_121: SD-JWT Type Metadata Provision | Credential references a valid well-known type metadata document.", async () => {
+    test("CI_121: SD-JWT Type Metadata Provision | Credential references a valid well-known type metadata document.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_121");
       const DESCRIPTION =
         "SD-JWT credential vct references a reachable type metadata document";
@@ -189,7 +193,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_121 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -234,7 +238,9 @@ testConfigs.forEach((testConfig) => {
     // CI_122 — SD-JWT Payload Structure Validation
     // =======================================================================
 
-    test("CI_122: SD-JWT Payload Structure Validation | _sd_alg and all mandatory payload claims are present.", async () => {
+    test("CI_122: SD-JWT Payload Structure Validation | _sd_alg and all mandatory payload claims are present.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_122");
       const DESCRIPTION =
         "SD-JWT payload contains _sd_alg, iss, exp, vct, issuing_authority, issuing_country, and _sd";
@@ -246,7 +252,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_122 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -289,7 +295,9 @@ testConfigs.forEach((testConfig) => {
     // CI_123 — SD-JWT Hash Algorithm Declaration
     // =======================================================================
 
-    test("CI_123: SD-JWT Hash Algorithm Declaration | _sd_alg is a supported algorithm.", async () => {
+    test("CI_123: SD-JWT Hash Algorithm Declaration | _sd_alg is a supported algorithm.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_123");
       const DESCRIPTION = "_sd_alg is one of sha-256, sha-384, or sha-512";
 
@@ -300,7 +308,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_123 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -334,7 +342,9 @@ testConfigs.forEach((testConfig) => {
     // CI_124 — SD-JWT Selective Disclosure Organization
     // =======================================================================
 
-    test("CI_124: SD-JWT Selective Disclosure Organization | Non-SD claims are in the payload; SD digests are in the _sd array.", async () => {
+    test("CI_124: SD-JWT Selective Disclosure Organization | Non-SD claims are in the payload; SD digests are in the _sd array.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_124");
       const DESCRIPTION =
         "Disclosed claim keys are not also present as plain keys in the JWT payload";
@@ -346,7 +356,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_124 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -402,7 +412,9 @@ testConfigs.forEach((testConfig) => {
     // CI_125 — SD-JWT Disclosure Integrity Verification
     // =======================================================================
 
-    test("CI_125: SD-JWT Disclosure Integrity Verification | Each disclosure digest round-trips correctly.", async () => {
+    test("CI_125: SD-JWT Disclosure Integrity Verification | Each disclosure digest round-trips correctly.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_125");
       const DESCRIPTION =
         "All disclosure digests match entries in the JWT payload _sd array";
@@ -414,7 +426,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_125 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -469,7 +481,9 @@ testConfigs.forEach((testConfig) => {
     // CI_126 — Multi-level _sd Claim in Nested SD-JWT Payloads
     // =======================================================================
 
-    test("CI_126: Multi-level _sd in Nested SD-JWT Payload | Every _sd array at each nesting level is well-formed.", async () => {
+    test("CI_126: Multi-level _sd in Nested SD-JWT Payload | Every _sd array at each nesting level is well-formed.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_126");
       const DESCRIPTION =
         "_sd arrays at every nesting level are well-formed arrays of non-empty base64url digest strings (§4.2.4 SD-JWT — _sd may appear multiple times at different levels)";
@@ -483,7 +497,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_126 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -570,7 +584,9 @@ testConfigs.forEach((testConfig) => {
     // CI_127 — SD-JWT Array Element Digest Positioning (Section 4.2.4.2)
     // =======================================================================
 
-    test("CI_127: SD-JWT Disclosure Digest Positioning | Array-element digests and decoy digests correctly replace values in exact array positions.", async () => {
+    test("CI_127: SD-JWT Disclosure Digest Positioning | Array-element digests and decoy digests correctly replace values in exact array positions.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_127");
       const DESCRIPTION =
         'Each {"...": "<digest>"} placeholder has exactly one key, every array-element disclosure digest maps to a placeholder, no digest appears more than once, and decoy digests are accepted (Section 4.2.4.2 SD-JWT)';
@@ -584,7 +600,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_127 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -732,10 +748,12 @@ testConfigs.forEach((testConfig) => {
     // CI_128 — SD-JWT Array Element Digest Calculation
     // =======================================================================
 
-    test("CI_128: SD-JWT Array Element Digest Calculation | Pattern B element digests are correctly computed.", async () => {
+    test("CI_128: SD-JWT Array Element Digest Calculation | Pattern B element digests are correctly computed.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_128");
       const DESCRIPTION =
-        "Pattern B array element placeholder digests match re-computed hashes (vacuously passes when Pattern B is not used)";
+        "Pattern B array element placeholder digests match re-computed hashes";
 
       log.start("Conformance test: SD-JWT array element digest calculation");
 
@@ -744,10 +762,11 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_128 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
+        let checkedCredentials = 0;
         const instance = new SDJwtVcInstance({ hasher: digest });
 
         for (const credentialJwt of sdJwtCredentials) {
@@ -774,11 +793,11 @@ testConfigs.forEach((testConfig) => {
 
           if (placeholderDigests.length === 0) {
             log.debug(
-              "→ CI_128 skipped: Pattern B not used (no array element placeholders found)",
+              "→ CI_128: Pattern B not used in this credential (no array element placeholders found)",
             );
-            testSuccess = true;
             continue;
           }
+          checkedCredentials++;
 
           log.debug(
             `  Found ${placeholderDigests.length} Pattern B placeholder(s)`,
@@ -802,6 +821,14 @@ testConfigs.forEach((testConfig) => {
           }
         }
 
+        if (checkedCredentials === 0) {
+          log.debug("→ CI_128 skipped: Pattern B not used in any credential");
+          skip(
+            "Pattern B (array element placeholders) not used in any SD-JWT VC credential",
+          );
+          return;
+        }
+
         testSuccess = true;
       } finally {
         log.testCompleted(DESCRIPTION, testSuccess);
@@ -812,7 +839,9 @@ testConfigs.forEach((testConfig) => {
     // CI_129 — SD-JWT Array Disclosures
     // =======================================================================
 
-    test("CI_129: SD-JWT Array Disclosures | Array-valued claims are correctly selectively disclosed.", async () => {
+    test("CI_129: SD-JWT Array Disclosures | Array-valued claims are correctly selectively disclosed.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_129");
       const DESCRIPTION =
         "Array-valued claims are present and accessible via disclosures after decoding";
@@ -824,10 +853,11 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_129 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
+        let checkedCredentials = 0;
         const instance = new SDJwtVcInstance({ hasher: digest });
 
         for (const credentialJwt of sdJwtCredentials) {
@@ -848,11 +878,11 @@ testConfigs.forEach((testConfig) => {
 
           if (!hasArrayDisclosures) {
             log.debug(
-              "→ CI_129 skipped: no array disclosures found in this credential",
+              "→ CI_129: no array disclosures found in this credential",
             );
-            testSuccess = true;
             continue;
           }
+          checkedCredentials++;
 
           for (const disc of arrayDisclosures) {
             expect(
@@ -878,6 +908,14 @@ testConfigs.forEach((testConfig) => {
           }
         }
 
+        if (checkedCredentials === 0) {
+          log.debug(
+            "→ CI_129 skipped: no array disclosures found in any credential",
+          );
+          skip("no array disclosures found in any SD-JWT VC credential");
+          return;
+        }
+
         testSuccess = true;
       } finally {
         log.testCompleted(DESCRIPTION, testSuccess);
@@ -888,7 +926,9 @@ testConfigs.forEach((testConfig) => {
     // CI_130 — SD-JWT Combined Format Disclosure Delivery
     // =======================================================================
 
-    test("CI_130: SD-JWT Combined Format Disclosure Delivery | Credential is a valid tilde-separated combined format.", async () => {
+    test("CI_130: SD-JWT Combined Format Disclosure Delivery | Credential is a valid tilde-separated combined format.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_130");
       const DESCRIPTION =
         "SD-JWT credential is in Combined Format: Issuer-JWT~disclosure*~ (with trailing tilde)";
@@ -900,7 +940,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_130 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -949,7 +989,9 @@ testConfigs.forEach((testConfig) => {
     // CI_131 — SD-JWT JOSE Header Parameter
     // =======================================================================
 
-    test("CI_131: SD-JWT JOSE Header Parameter | Mandatory header parameters are present and valid.", async () => {
+    test("CI_131: SD-JWT JOSE Header Parameter | Mandatory header parameters are present and valid.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_131");
       const DESCRIPTION =
         "SD-JWT JOSE header contains typ=dc+sd-jwt, a supported alg, kid, and x5c";
@@ -961,7 +1003,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_131 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -1016,7 +1058,9 @@ testConfigs.forEach((testConfig) => {
     // CI_132 — SD-JWT Payload Claims
     // =======================================================================
 
-    test("CI_132: SD-JWT Payload Claims | All mandatory payload claims are present and well-typed.", async () => {
+    test("CI_132: SD-JWT Payload Claims | All mandatory payload claims are present and well-typed.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_132");
       const DESCRIPTION =
         "SD-JWT payload contains iss, exp, vct, issuing_authority, issuing_country, _sd, _sd_alg, and status";
@@ -1028,7 +1072,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_132 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -1100,7 +1144,9 @@ testConfigs.forEach((testConfig) => {
     // CI_133 — SD-JWT Status List Parameter Structure (V1.3 only)
     // =======================================================================
 
-    test("CI_133: SD-JWT Status List Parameter Structure | status.status_list contains idx (integer) and uri (string).", async () => {
+    test("CI_133: SD-JWT Status List Parameter Structure | status.status_list contains idx (integer) and uri (string).", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_133");
       const DESCRIPTION =
         "status.status_list.idx is an integer and status.status_list.uri is a string — V1.3 only";
@@ -1113,14 +1159,14 @@ testConfigs.forEach((testConfig) => {
           log.debug(
             "→ CI_133 skipped: status_list only exists in V1.3+ (V1.0 uses status_assertion)",
           );
-          testSuccess = true;
+          skip("status_list only exists in V1.3+ (V1.0 uses status_assertion)");
           return;
         }
 
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_133 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -1171,7 +1217,9 @@ testConfigs.forEach((testConfig) => {
     // CI_134 — Optional Credential Type Metadata Retrieval
     // =======================================================================
 
-    test("CI_134: Optional Credential Type Metadata Retrieval | .well-known/type-metadata endpoint returns a valid response.", async () => {
+    test("CI_134: Optional Credential Type Metadata Retrieval | .well-known/type-metadata endpoint returns a valid response.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_134");
       const DESCRIPTION =
         "Type metadata endpoint returns HTTP 200 with valid JSON containing a matching vct";
@@ -1183,7 +1231,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_134 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -1215,7 +1263,7 @@ testConfigs.forEach((testConfig) => {
             log.debug(
               `→ CI_134 skipped: endpoint returned ${response.status} (endpoint is optional)`,
             );
-            testSuccess = true;
+            skip(`endpoint returned ${response.status} (endpoint is optional)`);
             return;
           }
 
@@ -1241,7 +1289,9 @@ testConfigs.forEach((testConfig) => {
     // CI_134a — SD-JWT Case-Sensitive URI Matching
     // =======================================================================
 
-    test("CI_134a: SD-JWT Case-Sensitive URI Matching | vct URN is matched case-sensitively.", async () => {
+    test("CI_134a: SD-JWT Case-Sensitive URI Matching | vct URN is matched case-sensitively.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_134a");
       const DESCRIPTION =
         "Querying .well-known/type-metadata with an uppercased vct does not return the original credential vct";
@@ -1253,7 +1303,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_134a skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -1274,7 +1324,9 @@ testConfigs.forEach((testConfig) => {
             log.debug(
               "→ CI_134a skipped: vct is already all-uppercase — case-sensitivity test is not meaningful",
             );
-            testSuccess = true;
+            skip(
+              "vct is already all-uppercase — case-sensitivity test is not meaningful",
+            );
             return;
           }
 
@@ -1290,7 +1342,9 @@ testConfigs.forEach((testConfig) => {
             log.debug(
               `→ CI_134a skipped: network error — ${e instanceof Error ? e.message : String(e)}`,
             );
-            testSuccess = true;
+            skip(
+              `network error — ${e instanceof Error ? e.message : String(e)}`,
+            );
             return;
           }
 
@@ -1327,7 +1381,9 @@ testConfigs.forEach((testConfig) => {
     // CI_135 — Metadata Document JSON Object Structure
     // =======================================================================
 
-    test("CI_135: Metadata Document JSON Object Structure | Type metadata document conforms to SD-JWT-VC §6.2.", async () => {
+    test("CI_135: Metadata Document JSON Object Structure | Type metadata document conforms to SD-JWT-VC §6.2.", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_135");
       const DESCRIPTION =
         "Type metadata document is a valid JSON object with required vct and well-typed optional fields per SD-JWT-VC §6.2";
@@ -1339,7 +1395,7 @@ testConfigs.forEach((testConfig) => {
         const sdJwtCredentials = await getSdJwtCredentials();
         if (sdJwtCredentials.length === 0) {
           log.debug("→ CI_135 skipped: no SD-JWT VC credentials found");
-          testSuccess = true;
+          skip("no SD-JWT VC credentials found");
           return;
         }
 
@@ -1376,7 +1432,9 @@ testConfigs.forEach((testConfig) => {
             log.debug(
               `→ CI_135 skipped: network error — ${e instanceof Error ? e.message : String(e)}`,
             );
-            testSuccess = true;
+            skip(
+              `network error — ${e instanceof Error ? e.message : String(e)}`,
+            );
             return;
           }
 
@@ -1384,7 +1442,7 @@ testConfigs.forEach((testConfig) => {
             log.debug(
               `→ CI_135 skipped: endpoint returned ${response.status} (endpoint is optional)`,
             );
-            testSuccess = true;
+            skip(`endpoint returned ${response.status} (endpoint is optional)`);
             return;
           }
 

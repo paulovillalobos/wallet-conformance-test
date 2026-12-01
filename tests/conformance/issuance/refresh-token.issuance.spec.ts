@@ -157,7 +157,9 @@ testConfigs.forEach((testConfig) => {
       }
     });
 
-    test("CI_114: Refresh Token Security | Issuer rejects first-time issuance with an Access Token obtained through Refresh Token flow", async () => {
+    test("CI_114: Refresh Token Security | Issuer rejects first-time issuance with an Access Token obtained through Refresh Token flow", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_114");
       const DESCRIPTION =
         "Issuer correctly rejected first-time issuance with a refresh-token Access Token";
@@ -173,7 +175,9 @@ testConfigs.forEach((testConfig) => {
           log.debug(
             "CI_114 skipped: no alternate configured credential type is available to model first-time issuance",
           );
-          testSuccess = true;
+          skip(
+            "no alternate configured credential type is available to model first-time issuance",
+          );
           return;
         }
 

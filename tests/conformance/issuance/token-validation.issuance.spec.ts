@@ -322,7 +322,7 @@ testConfigs.forEach((testConfig) => {
     test(
       "CI_065: Refresh Token | If a refresh_token is returned it must have a valid JWT format",
       { timeout: 6e3 },
-      async () => {
+      async ({ skip }) => {
         const log = baseLog.withTag("CI_065");
         const DESCRIPTION = "Refresh token, when present, has valid JWT format";
         log.start("Conformance test: Verifying optional refresh token format");
@@ -352,9 +352,9 @@ testConfigs.forEach((testConfig) => {
           const refreshToken = tokenResult.response?.refresh_token;
           if (!refreshToken) {
             log.info(
-              "ℹ️  Refresh token not issued (optional per spec — test passes)",
+              "ℹ️  Refresh token not issued (optional per spec), skipping test",
             );
-            testSuccess = true;
+            skip("refresh token not issued (optional per spec)");
             return;
           }
 

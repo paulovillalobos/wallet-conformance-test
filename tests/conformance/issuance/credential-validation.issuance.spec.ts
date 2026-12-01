@@ -185,7 +185,9 @@ testConfigs.forEach((testConfig) => {
     // CI_034 — Wallet Key Attestation Security Claims
     // -----------------------------------------------------------------------
 
-    test("CI_034: Wallet Key Attestation Security Claims | Issuer rejects a credential request whose Wallet Key Attestation does not meet required device security standards", async () => {
+    test("CI_034: Wallet Key Attestation Security Claims | Issuer rejects a credential request whose Wallet Key Attestation does not meet required device security standards", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_034");
       const DESCRIPTION =
         "Issuer correctly rejected credential request with insufficient Wallet Key Attestation security claims";
@@ -199,7 +201,9 @@ testConfigs.forEach((testConfig) => {
           log.debug(
             "CI_034 skipped: Wallet Key Attestation is only used for v1.3+ credential requests",
           );
-          testSuccess = true;
+          skip(
+            "Wallet Key Attestation is only used for v1.3+ credential requests",
+          );
           return;
         }
 
@@ -329,7 +333,9 @@ testConfigs.forEach((testConfig) => {
     // CI_072 — Batch JWT Proof Uniqueness
     // -----------------------------------------------------------------------
 
-    test("CI_072: Batch JWT Proof Uniqueness | Issuer rejects a batch credential request with duplicate proof keys", async () => {
+    test("CI_072: Batch JWT Proof Uniqueness | Issuer rejects a batch credential request with duplicate proof keys", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_072");
       const DESCRIPTION =
         "Issuer correctly rejected batch credential request with duplicate proof keys";
@@ -353,7 +359,9 @@ testConfigs.forEach((testConfig) => {
           log.debug(
             "→ CI_072 skipped: issuer does not advertise batch_credential_issuance in metadata or wallet config is v1.0 (batch requires => v1.3)",
           );
-          testSuccess = true;
+          skip(
+            "issuer does not advertise batch_credential_issuance in metadata or wallet config is v1.0 (batch requires => v1.3)",
+          );
           return;
         }
 

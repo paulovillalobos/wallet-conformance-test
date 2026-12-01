@@ -512,7 +512,7 @@ testConfigs.forEach((testConfig) => {
       {
         skip: !orchestrator.getConfig().issuance.credential_offer_uri,
       },
-      async () => {
+      async ({ skip }) => {
         const log = baseLog.withTag("CI_012");
         const DESCRIPTION = "Credential Offer contains mandatory parameters";
 
@@ -526,7 +526,7 @@ testConfigs.forEach((testConfig) => {
             orchestrator.getConfig().issuance.credential_offer_uri;
           if (!credentialOffer) {
             log.warn("  Credential Offer URI missing in config, skipping test");
-            testSuccess = true;
+            skip("Credential Offer URI missing in config");
             return;
           }
 
@@ -567,7 +567,7 @@ testConfigs.forEach((testConfig) => {
       {
         skip: !orchestrator.getConfig().issuance.credential_offer_uri,
       },
-      async () => {
+      async ({ skip }) => {
         const log = baseLog.withTag("CI_013");
         const DESCRIPTION =
           "Credential Offer grants parameter has correct structure";
@@ -582,7 +582,7 @@ testConfigs.forEach((testConfig) => {
             orchestrator.getConfig().issuance.credential_offer_uri;
           if (!credentialOffer) {
             log.warn("  Credential Offer URI missing in config, skipping test");
-            testSuccess = true;
+            skip("Credential Offer URI missing in config");
             return;
           }
 
