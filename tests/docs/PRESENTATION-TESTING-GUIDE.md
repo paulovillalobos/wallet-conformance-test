@@ -154,7 +154,7 @@ set, `authorize_request_script` takes precedence. You must provide at least one 
 verifier = https://rp.example.com
 
 # Optional: engagement mode of the presentation session under test.
-# One of `same-device` (default) or `cross-device`.
+# One of `cross-device` (default) or `same-device`.
 flow_type = same-device
 ```
 
@@ -171,8 +171,8 @@ the flow through the RP's status endpoint instead.
 
 The tests that assert the `redirect_uri` / `response_code` requirements (RPR-01, RPR-19, RPR-28,
 RPR-83 and RPR-112) therefore run only when `flow_type = same-device`, and are reported as
-skipped otherwise. Leaving the value at its `same-device` default against a cross-device session
-will report those tests as failures.
+skipped otherwise. Leaving the value at its `cross-device` default against a same-device session
+skips those tests; setting `same-device` against a cross-device session reports them as failures.
 
 `flow_type` also selects which half of RPR-84 runs. A single `authorize_request_url` identifies
 one Relying Party session in one engagement mode, so RPR-84 ("Relying Party supports **both**
@@ -383,7 +383,7 @@ CONFIG_PRESENTATION_AUTHORIZE_SCRIPT=./tests/scripts/presentation.example.sh \
 | `--presentation-tests-dir <path>`        | `CONFIG_PRESENTATION_TESTS_DIR`        | `tests_dir`                   | Directory where Vitest looks for `*.presentation.spec.ts` files   |
 | `--presentation-authorize-uri <url>`     | `CONFIG_PRESENTATION_AUTHORIZE_URI`    | `authorize_request_url`       | Static authorization request URL                                  |
 | `--presentation-authorize-script <path>` | `CONFIG_PRESENTATION_AUTHORIZE_SCRIPT` | `authorize_request_script`    | Path to a script that outputs the URL dynamically                 |
-| `--presentation-flow-type <type>`        | `CONFIG_PRESENTATION_FLOW_TYPE`        | `flow_type`                   | `same-device` (default) or `cross-device` engagement mode         |
+| `--presentation-flow-type <type>`        | `CONFIG_PRESENTATION_FLOW_TYPE`        | `flow_type`                   | `cross-device` (default) or `same-device` engagement mode         |
 
 > Both `--file-ini` and `--presentation-tests-dir` paths are resolved relative to
 > `wallet-conformance-test/` (your current working directory). The `../my-example` examples above

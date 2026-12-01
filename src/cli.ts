@@ -204,7 +204,7 @@ function addCommonOptions(command: Command): Command {
     )
     .option(
       "--presentation-flow-type <type>",
-      "Engagement mode of the presentation session under test: same-device or cross-device. Same Device Flow requires the Relying Party to return a redirect_uri (env: CONFIG_PRESENTATION_FLOW_TYPE)",
+      "Engagement mode of the presentation session under test: same-device or cross-device. Same Device Flow requires the Relying Party to return a redirect_uri. Defaults to cross-device (env: CONFIG_PRESENTATION_FLOW_TYPE)",
     )
     .option(
       "--credential-types <types>",

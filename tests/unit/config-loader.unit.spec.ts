@@ -414,6 +414,12 @@ describe("loadConfigWithHierarchy – defaults", () => {
     );
   });
 
+  it("uses the Cross Device Flow by default (presentation.flow_type)", () => {
+    expect(
+      loadConfigWithHierarchy({}, DEFAULT_INI).presentation.flow_type,
+    ).toBe("cross-device");
+  });
+
   it("keeps the same trust_anchor.verify default when the base INI omits it", () => {
     const baseIni = path.join(process.cwd(), "base.ini");
     writeFileSync(
