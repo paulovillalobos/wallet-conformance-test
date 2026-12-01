@@ -141,3 +141,15 @@ export class TokenRequestDefaultStep extends StepFlow {
     return TokenRequestDefaultStep.tag;
   }
 }
+
+/**
+ * Returns the credential_identifier the Token Response made available: the
+ * first entry of `credential_identifiers` in the first `authorization_details`
+ * object, or `undefined` when the Token Response returned none.
+ * The Credential Request must use one of these values (OpenID4VCI 1.0 §8.2).
+ */
+export function getTokenResponseCredentialIdentifier(
+  response: TokenRequestExecuteResponse | undefined,
+): string | undefined {
+  return response?.authorization_details?.[0]?.credential_identifiers?.[0];
+}

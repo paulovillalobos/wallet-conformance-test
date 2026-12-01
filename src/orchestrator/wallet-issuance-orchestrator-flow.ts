@@ -45,6 +45,7 @@ import {
   getCredentialResponseCredentials,
   getCredentialResponseNotificationId,
   getCredentialResponseTransactionId,
+  getTokenResponseCredentialIdentifier,
   NonceRequestDefaultStep,
   NonceRequestResponse,
   NotificationRequestDefaultStep,
@@ -768,15 +769,10 @@ export class WalletIssuanceOrchestratorFlow {
     const accessToken = tokenResponse.response?.access_token;
     if (!accessToken)
       throw new StepOutputError(TokenRequestDefaultStep.tag, "access_token");
-    // Retrieve credential identifier from the authorization details in the token response, if available.
     // Give the first one because batch issuance still targets a single credential identifier.
-    const authorizationDetails = tokenResponse.response?.authorization_details;
-    const firstCedentialIdentifier =
-      authorizationDetails && authorizationDetails[0]?.credential_identifiers
-        ? authorizationDetails[0]?.credential_identifiers[0]
-        : undefined;
     const credentialIdentifier =
-      firstCedentialIdentifier ?? this.issuanceConfig.credentialConfigurationId;
+      getTokenResponseCredentialIdentifier(tokenResponse.response) ??
+      this.issuanceConfig.credentialConfigurationId;
     return { accessToken, credentialIdentifier };
   }
 

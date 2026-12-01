@@ -52,6 +52,7 @@ import {
   CredentialRequestResponse,
   getCredentialResponseCredentials,
 } from "@/step/issuance/credential-request-step";
+import { getTokenResponseCredentialIdentifier } from "@/step/issuance/token-request-step";
 import { AttestationResponse, RunThroughTokenContext } from "@/types";
 
 // ---------------------------------------------------------------------------
@@ -77,6 +78,9 @@ testConfigs.forEach((testConfig) => {
     let walletAttestationResponse: AttestationResponse;
     let fetchMetadataResponse: FetchMetadataStepResponse;
     let credentialConfigurationId: string;
+    // The identifier the Token Response returned; the configuration id only
+    // when the Token Response returned none.
+    let credentialIdentifier: string;
     let ioWalletSdkConfig: IoWalletSdkConfig;
 
     // -----------------------------------------------------------------------
@@ -101,6 +105,9 @@ testConfigs.forEach((testConfig) => {
         );
       }
       accessToken = rawAccessToken;
+      credentialIdentifier =
+        getTokenResponseCredentialIdentifier(tokenCtx.tokenResponse.response) ??
+        credentialConfigurationId;
 
       const rawCredentialEndpoint =
         entityStatementClaims?.metadata?.openid_credential_issuer
@@ -165,7 +172,7 @@ testConfigs.forEach((testConfig) => {
         accessToken,
         batchSize,
         clientId: walletAttestationResponse.unitKey.publicKey.kid,
-        credentialIdentifier: credentialConfigurationId,
+        credentialIdentifier,
         credentialIssuer: credentialIssuer,
         credentialRequestEndpoint: credentialEndpoint,
         dPoPKey: tokenCtx.dPoPKey,
@@ -393,7 +400,7 @@ testConfigs.forEach((testConfig) => {
           clientId: walletAttestationResponse.unitKey.publicKey.kid,
           config:
             ioWalletSdkConfig as IoWalletSdkConfig<ItWalletSpecsVersion.V1_3>,
-          credential_identifier: credentialConfigurationId,
+          credential_identifier: credentialIdentifier,
           issuerIdentifier: credentialIssuer,
           keyAttestation: "placeholder-key-attestation",
           nonce,

@@ -24,6 +24,7 @@ import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
 import {
   CredentialRequestResponse,
   FetchMetadataStepResponse,
+  getTokenResponseCredentialIdentifier,
   TokenRequestDefaultStep,
   TokenRequestResponse,
 } from "@/step/issuance";
@@ -456,7 +457,11 @@ testConfigs.forEach((testConfig) => {
               accessToken,
               clientId:
                 tokenCtx.walletAttestationResponse.unitKey.publicKey.kid,
-              credentialIdentifier: testConfig.credentialConfigurationId,
+              // The identifier the Token Response returned (OpenID4VCI 1.0 §8.2)
+              credentialIdentifier:
+                getTokenResponseCredentialIdentifier(
+                  tokenCtx.tokenResponse.response,
+                ) ?? testConfig.credentialConfigurationId,
               credentialIssuer: tokenCtx.credentialIssuer,
               credentialRequestEndpoint: credentialEndpoint,
               dPoPKey: tokenCtx.dPoPKey,
