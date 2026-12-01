@@ -125,37 +125,56 @@ export class AuthorizeDefaultStep extends StepFlow {
     redirectUri: string;
   }): Promise<AuthorizeExecuteResponse> {
     this.log.debug(`Starting callback server on ${redirectUri}`);
-    const callbackPromise = startCallbackServer(callbackPort);
-
-    const headless = isTruthyEnv(process.env.CONFIG_AUTHORIZE_HEADLESS);
-    if (headless) {
-      this.log.info(`Completing authorization headlessly at: ${authorizeUrl}`);
-      await completeAuthorizeHeadless({
-        // Accept invalid certificates only when unsafe TLS was configured.
-        acceptInsecureCerts:
-          this.config.network.tls_reject_unauthorized === false,
-        authorizeUrl,
-        log: this.log,
-      });
-    } else {
-      this.log.info(`Opening browser at: ${authorizeUrl}`);
-      openBrowser(authorizeUrl);
-      this.log.info(
-        "Waiting for the authorization callback... Complete the authentication flow in your browser.",
-      );
-    }
-
-    const authorizeResponse = await callbackPromise;
-
-    this.log.debug(
-      "Authorization callback received:",
-      JSON.stringify(authorizeResponse, null, 2),
+    // Aborted when this flow ends, so a failed browser step never leaves the
+    // callback server bound or the headless browser running.
+    const authorization = new AbortController();
+    const callbackPromise = startCallbackServer(
+      callbackPort,
+      undefined,
+      authorization.signal,
     );
 
-    return {
-      authorizeResponse,
-      iss: authorizeResponse.iss,
-    };
+    try {
+      const headless = isTruthyEnv(process.env.CONFIG_AUTHORIZE_HEADLESS);
+      if (headless) {
+        this.log.info(
+          `Completing authorization headlessly at: ${authorizeUrl}`,
+        );
+        // Settles as soon as either side fails, e.g. the callback port cannot
+        // be bound while the browser is still running.
+        await Promise.race([
+          completeAuthorizeHeadless({
+            // Accept invalid certificates only when unsafe TLS was configured.
+            acceptInsecureCerts:
+              this.config.network.tls_reject_unauthorized === false,
+            authorizeUrl,
+            log: this.log,
+            signal: authorization.signal,
+          }),
+          callbackPromise,
+        ]);
+      } else {
+        this.log.info(`Opening browser at: ${authorizeUrl}`);
+        openBrowser(authorizeUrl);
+        this.log.info(
+          "Waiting for the authorization callback... Complete the authentication flow in your browser.",
+        );
+      }
+
+      const authorizeResponse = await callbackPromise;
+
+      this.log.debug(
+        "Authorization callback received:",
+        JSON.stringify(authorizeResponse, null, 2),
+      );
+
+      return {
+        authorizeResponse,
+        iss: authorizeResponse.iss,
+      };
+    } finally {
+      authorization.abort();
+    }
   }
 
   async handleQEEAFlow({
@@ -491,6 +510,7 @@ async function completeAuthorizeHeadless({
   acceptInsecureCerts,
   authorizeUrl,
   log,
+  signal,
 }: {
   acceptInsecureCerts: boolean;
   authorizeUrl: string;
@@ -498,6 +518,7 @@ async function completeAuthorizeHeadless({
     debug: (...args: unknown[]) => void;
     info: (...args: unknown[]) => void;
   };
+  signal: AbortSignal;
 }): Promise<void> {
   const username = process.env.CONFIG_IDP_USERNAME || "user";
   const password = process.env.CONFIG_IDP_PASSWORD || "wct-demo";
@@ -528,7 +549,7 @@ async function completeAuthorizeHeadless({
 
     const deadline = Date.now() + timeoutMs;
     let lastActionAt = 0;
-    while (Date.now() < deadline) {
+    while (Date.now() < deadline && !signal.aborted) {
       const currentUrl = page.url();
       log.debug(`Headless authorize at: ${currentUrl}`);
 
@@ -634,6 +655,10 @@ async function completeAuthorizeHeadless({
       } else {
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
+    }
+
+    if (signal.aborted) {
+      return;
     }
 
     throw new Error(

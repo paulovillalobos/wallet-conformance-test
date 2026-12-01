@@ -14,11 +14,13 @@ const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
  * Resolves when the authorization server redirects the browser to the
  * callback endpoint with `code`, `iss`, and `state` query parameters.
  *
- * Rejects after `timeoutMs` milliseconds if no valid callback is received.
+ * Rejects after `timeoutMs` milliseconds if no valid callback is received,
+ * or as soon as `signal` is aborted; in both cases the server is closed.
  */
 export function startCallbackServer(
   port: number,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<AuthorizationResponse> {
   return new Promise<AuthorizationResponse>((resolve, reject) => {
     const server = http.createServer((req, res) => {
@@ -61,10 +63,26 @@ export function startCallbackServer(
       );
     }, timeoutMs);
 
+    const onAbort = (): void => {
+      cleanup();
+      reject(
+        new Error(
+          `Callback server on port ${port} closed: authorization was aborted`,
+        ),
+      );
+    };
+
     const cleanup = (): void => {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
       server.close();
     };
+
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener("abort", onAbort, { once: true });
 
     server.on("error", (err) => {
       cleanup();

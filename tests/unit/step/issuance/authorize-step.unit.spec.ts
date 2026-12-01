@@ -59,6 +59,29 @@ const makeConfig = (tlsRejectUnauthorized: boolean): Config =>
     },
   }) as unknown as Config;
 
+/**
+ * Minimal Puppeteer browser double: the page stays on `currentUrl` and shows
+ * no login, consent or IdP-selection elements.
+ */
+function makeFakeBrowser(currentUrl: string) {
+  const page = {
+    $: vi.fn().mockResolvedValue(null),
+    evaluate: vi.fn(),
+    goto: vi.fn().mockResolvedValue(undefined),
+    keyboard: { press: vi.fn() },
+    setDefaultTimeout: vi.fn(),
+    url: vi.fn(() => currentUrl),
+    waitForNavigation: vi.fn().mockResolvedValue(undefined),
+    waitForSelector: vi.fn(
+      () => new Promise((resolve) => setTimeout(resolve, 10)),
+    ),
+  };
+  return {
+    close: vi.fn().mockResolvedValue(undefined),
+    newPage: vi.fn().mockResolvedValue(page),
+  };
+}
+
 function runHeadlessPidFlow(tlsRejectUnauthorized: boolean) {
   const step = new AuthorizeDefaultStep(
     makeConfig(tlsRejectUnauthorized),
@@ -106,6 +129,34 @@ describe("AuthorizeDefaultStep headless PID authorization", () => {
 
       const [launchOptions] = mockLaunch.mock.calls[0] ?? [];
       expect(launchOptions.acceptInsecureCerts).toBe(true);
+    });
+  });
+
+  describe("callback server lifecycle", () => {
+    it("closes the callback server when the browser fails to launch", async () => {
+      await expect(runHeadlessPidFlow(true)).rejects.toThrow(
+        "launch stopped by test",
+      );
+
+      const [, , signal] = vi.mocked(startCallbackServer).mock.calls[0] ?? [];
+      expect(signal, "callback server must receive a signal").toBeDefined();
+      expect(signal?.aborted, "callback server must be closed").toBe(true);
+    });
+
+    it("fails fast and closes the browser when the callback server fails while the browser runs", async () => {
+      vi.stubEnv("CONFIG_AUTHORIZE_HEADLESS_TIMEOUT_MS", "60000");
+      const browser = makeFakeBrowser("https://issuer.example.com/login");
+      mockLaunch.mockResolvedValue(browser);
+      vi.mocked(startCallbackServer).mockReturnValue(
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("bind failed")), 50),
+        ),
+      );
+
+      await expect(runHeadlessPidFlow(true)).rejects.toThrow("bind failed");
+      await vi.waitFor(() => expect(browser.close).toHaveBeenCalledWith(), {
+        timeout: 2000,
+      });
     });
   });
 });
