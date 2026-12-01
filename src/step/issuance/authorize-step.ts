@@ -149,6 +149,7 @@ export class AuthorizeDefaultStep extends StepFlow {
               this.config.network.tls_reject_unauthorized === false,
             authorizeUrl,
             log: this.log,
+            redirectUri,
             signal: authorization.signal,
           }),
           callbackPromise,
@@ -510,6 +511,7 @@ async function completeAuthorizeHeadless({
   acceptInsecureCerts,
   authorizeUrl,
   log,
+  redirectUri,
   signal,
 }: {
   acceptInsecureCerts: boolean;
@@ -518,6 +520,8 @@ async function completeAuthorizeHeadless({
     debug: (...args: unknown[]) => void;
     info: (...args: unknown[]) => void;
   };
+  /** redirect_uri sent in the PAR; reaching it ends the browser step. */
+  redirectUri: string;
   signal: AbortSignal;
 }): Promise<void> {
   const username = process.env.CONFIG_IDP_USERNAME || "user";
@@ -553,10 +557,7 @@ async function completeAuthorizeHeadless({
       const currentUrl = page.url();
       log.debug(`Headless authorize at: ${currentUrl}`);
 
-      if (
-        currentUrl.startsWith("http://localhost:") ||
-        currentUrl.startsWith("http://127.0.0.1:")
-      ) {
+      if (isRedirectUriReached(currentUrl, redirectUri)) {
         log.info("Headless authorize reached local callback URL");
         return;
       }
@@ -666,6 +667,23 @@ async function completeAuthorizeHeadless({
     );
   } finally {
     await browser.close();
+  }
+}
+
+/**
+ * True when `url` is the OAuth redirect_uri (same origin and path), so a
+ * local issuer or IdP page on another loopback port is not mistaken for it.
+ */
+function isRedirectUriReached(url: string, redirectUri: string): boolean {
+  try {
+    const current = new URL(url);
+    const expected = new URL(redirectUri);
+    return (
+      current.origin === expected.origin &&
+      current.pathname === expected.pathname
+    );
+  } catch {
+    return false;
   }
 }
 

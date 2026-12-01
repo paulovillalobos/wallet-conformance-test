@@ -159,4 +159,38 @@ describe("AuthorizeDefaultStep headless PID authorization", () => {
       });
     });
   });
+
+  describe("redirect detection", () => {
+    it("does not treat another loopback page (local IdP) as the callback", async () => {
+      vi.stubEnv("CONFIG_AUTHORIZE_HEADLESS_TIMEOUT_MS", "200");
+      const browser = makeFakeBrowser("http://localhost:8000/login");
+      mockLaunch.mockResolvedValue(browser);
+
+      await expect(runHeadlessPidFlow(true)).rejects.toThrow(
+        "Headless authorize timed out",
+      );
+      expect(browser.close).toHaveBeenCalledWith();
+    });
+
+    it("completes when the browser reaches the PAR redirect_uri", async () => {
+      const browser = makeFakeBrowser(
+        `${redirectUri}?code=mock-code&iss=https%3A%2F%2Fissuer.example.com&state=mock-state`,
+      );
+      mockLaunch.mockResolvedValue(browser);
+      const callback = {
+        code: "mock-code",
+        iss: "https://issuer.example.com",
+        state: "mock-state",
+      };
+      vi.mocked(startCallbackServer).mockResolvedValue(callback);
+
+      await expect(runHeadlessPidFlow(true)).resolves.toEqual({
+        authorizeResponse: callback,
+        iss: callback.iss,
+      });
+      await vi.waitFor(() => expect(browser.close).toHaveBeenCalledWith(), {
+        timeout: 2000,
+      });
+    });
+  });
 });
