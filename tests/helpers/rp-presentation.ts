@@ -76,6 +76,55 @@ export function buildAuthorizationErrorResponse(
   });
 }
 
+// RPR-03: the QR-Code URL uses the base url the Relying Party published. Checks that
+// request_uri uses https (1.4.7 relying-party-metadata.rst, request_uris: "These URLs
+// MUST use the https scheme"), that it lies under a metadata request_uris entry, and
+// that a federation client_id names the Entity Configuration sub. Throws on a
+// failed check; returns the sub-checks that could not run, with the reason.
+export function checkQrCodeBaseUrl(options: {
+  clientId: string;
+  entityId: string;
+  requestUri: string | undefined;
+  requestUris: string[] | undefined;
+}): string[] {
+  const notRun: string[] = [];
+  const { requestUri } = options;
+  if (!requestUri) {
+    throw new Error("The QR-Code URL has no request_uri");
+  }
+  if (new URL(requestUri).protocol !== "https:") {
+    throw new Error(`request_uri ${requestUri} does not use the https scheme`);
+  }
+
+  const requestUris = options.requestUris ?? [];
+  if (requestUris.length === 0) {
+    notRun.push(
+      "Relying Party metadata has no request_uris: request_uri was not compared with a published base url",
+    );
+  } else if (
+    !requestUris.some((declared) =>
+      uriMatchesDeclaredBasePath(requestUri, declared),
+    )
+  ) {
+    throw new Error(
+      `request_uri ${requestUri} is not under any metadata request_uris entry (${requestUris.join(", ")})`,
+    );
+  }
+
+  const entityId = federationEntityIdFromClientId(options.clientId);
+  if (entityId === undefined) {
+    notRun.push(
+      "client_id uses the x509_hash prefix: it is a certificate hash and was not compared with the Entity Configuration sub",
+    );
+  } else if (entityId !== extractClientIdPrefix(options.entityId).clientId) {
+    throw new Error(
+      `client_id ${options.clientId} does not name the Entity Configuration sub ${options.entityId}`,
+    );
+  }
+
+  return notRun;
+}
+
 // RPR-81, remote-flow.rst wallet_nonce: "REQUIRED if previously provided by
 // Wallet Instance". The Wallet sends one only with request_uri_method=post.
 export function checkWalletNonceBinding(

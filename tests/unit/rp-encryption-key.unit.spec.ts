@@ -2,6 +2,7 @@ import type { Jwk } from "@pagopa/io-wallet-oauth2";
 
 import {
   buildAuthorizationErrorResponse,
+  checkQrCodeBaseUrl,
   checkWalletNonceBinding,
   createRpSessionSource,
   encryptForRpSession,
@@ -304,5 +305,61 @@ describe("checkWalletNonceBinding (RPR-81)", () => {
     expect(
       checkWalletNonceBinding(post("wallet_metadata=%7B%7D"), undefined),
     ).toHaveProperty("skipReason");
+  });
+});
+
+describe("checkQrCodeBaseUrl (RPR-03)", () => {
+  const RP = "https://relying-party.example.org";
+  const base = {
+    clientId: `openid_federation:${RP}`,
+    entityId: RP,
+    requestUri: `${RP}/request-uri/abc`,
+    requestUris: [`${RP}/request-uri`],
+  };
+  const X509 = "x509_hash:Uvo3HtuIxuhC92rShpgqcT3YXwrqRxWEviRiA0OZszk";
+
+  it("passes a federation client with an https request_uri under request_uris", () => {
+    expect(checkQrCodeBaseUrl(base)).toEqual([]);
+  });
+
+  it("fails an http request_uri, also for an x509_hash client", () => {
+    expect(() =>
+      checkQrCodeBaseUrl({
+        ...base,
+        clientId: X509,
+        requestUri: "http://relying-party.example.org/request-uri/abc",
+      }),
+    ).toThrow("does not use the https scheme");
+  });
+
+  it("fails a request_uri outside the metadata request_uris, also for an x509_hash client", () => {
+    expect(() =>
+      checkQrCodeBaseUrl({
+        ...base,
+        clientId: X509,
+        requestUri: "https://elsewhere.example.org/request-uri/abc",
+      }),
+    ).toThrow("is not under any metadata request_uris entry");
+  });
+
+  it("fails a federation client_id that does not name the sub", () => {
+    expect(() =>
+      checkQrCodeBaseUrl({
+        ...base,
+        clientId: "openid_federation:https://other.example.org",
+      }),
+    ).toThrow("does not name the Entity Configuration sub");
+  });
+
+  it("reports the sub-checks it could not run, with the reason", () => {
+    const notRun = checkQrCodeBaseUrl({
+      ...base,
+      clientId: X509,
+      requestUris: undefined,
+    });
+
+    expect(notRun).toHaveLength(2);
+    expect(notRun[0]).toContain("no request_uris");
+    expect(notRun[1]).toContain("x509_hash");
   });
 });

@@ -4,8 +4,8 @@ import { assertPresentationFlowSuccess } from "#/helpers/flow-assertion-helpers"
 import {
   assertSignedPresentation,
   assertVpTokenRecord,
+  checkQrCodeBaseUrl,
   checkWalletNonceBinding,
-  federationEntityIdFromClientId,
   findRpEncryptionKey,
   isCompactJwt,
   normalizePresentationArray,
@@ -319,32 +319,22 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
         );
       }
 
-      // A federation client_id must match the Entity Configuration sub (both may
-      // carry an openid_federation: prefix — compare the bare URI). An x509_hash
-      // client_id is a certificate hash and is not compared with sub.
-      log.debug(`  Expected: ${issuer}`);
-      log.debug(`  Actual: ${parsedQrCode.clientId}`);
-      const extractedClientId = federationEntityIdFromClientId(
-        parsedQrCode.clientId,
-      );
-      const expectedIssuer =
-        extractedClientId === undefined
-          ? undefined
-          : extractClientIdPrefix(issuer).clientId;
-      log.debug(`  Extracted client_id: ${extractedClientId ?? "(x509_hash)"}`);
-      log.debug(`  Extracted issuer: ${expectedIssuer ?? "(not compared)"}`);
-      expect(extractedClientId).toBe(expectedIssuer);
+      log.debug(`  client_id: ${parsedQrCode.clientId}`);
+      log.debug(`  Entity Configuration sub: ${issuer}`);
+      log.debug(`  request_uri: ${parsedQrCode.requestUri}`);
+      const notRun = checkQrCodeBaseUrl({
+        clientId: parsedQrCode.clientId,
+        entityId: issuer,
+        requestUri: parsedQrCode.requestUri,
+        requestUris:
+          entityClaims?.metadata?.openid_credential_verifier?.request_uris,
+      });
+      for (const reason of notRun) {
+        log.warn(`  Sub-check not run: ${reason}`);
+      }
       log.debug(
-        extractedClientId === undefined
-          ? "  client_id uses the x509_hash prefix: not compared with the entity statement issuer"
-          : "  ✅ client_id matches entity statement issuer",
+        "  ✅ request_uri uses https under the published base url; client_id checked",
       );
-
-      log.debug("→ Checking request_uri format and domain validity...");
-      expect(parsedQrCode?.requestUri).toBeDefined();
-      log.debug(`  request_uri: ${parsedQrCode?.requestUri}`);
-      expect(parsedQrCode?.requestUri).toMatch(/^https?:\/\/.+/);
-      log.debug("  ✅ request_uri is a valid URL");
 
       testSuccess = true;
     } finally {
