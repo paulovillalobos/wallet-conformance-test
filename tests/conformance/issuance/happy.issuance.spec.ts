@@ -5,6 +5,7 @@ import type { CredentialCompilationConfiguration } from "#/helpers/credential-co
 import { defineIssuanceTest } from "#/config/test-metadata";
 import { buildCredentialCompilationQuery } from "#/helpers/credential-compilation-query";
 import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
+import { fetchTrustedSubordinateStatement } from "#/helpers/shared-helpers";
 import { decodeJwtOrThrow } from "#/helpers/token-validation-helpers";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import { JwkSet } from "@pagopa/io-wallet-oauth2";
@@ -187,7 +188,7 @@ testConfigs.forEach((testConfig) => {
     test(
       "CI_004: Fetch Metadata | Public Key inclusion in Entity Configuration and Subordinate Statement",
       { skip: shouldSkipTrustAnchorVerification },
-      async () => {
+      async ({ skip }) => {
         const log = baseLog.withTag("CI_004");
         const DESCRIPTION =
           "Public key is included in both Entity Configuration and Subordinate Statement";
@@ -213,29 +214,33 @@ testConfigs.forEach((testConfig) => {
             jsonWebKeySetSchema.parse(entityClaims.jwks),
           ).not.toThrowError();
 
-          log.debug("→ Attempting to fetch Subordinate Statement from TA...");
-          const taUrl = entityClaims.authority_hints[0];
-          if (!taUrl)
-            throw new Error(
-              "missing authority_hints from credential issuer's metadata",
-            );
+          const config = orchestrator.getConfig();
+          const [firstAnchor, ...otherAnchors] =
+            config.trust.federation_trust_anchors;
+          if (!firstAnchor) {
+            const reason =
+              "trust_anchor.verify is true but trust.federation_trust_anchors is empty: the Trust Chain cannot be validated";
+            log.warn(reason);
+            skip(reason);
+            return;
+          }
 
+          log.debug(
+            "→ Validating the Trust Chain up to a configured Trust Anchor...",
+          );
           const sub = entityClaims.iss;
-
-          const fetchUrl = `${taUrl}/fetch?sub=${encodeURIComponent(sub)}`;
-          log.debug(`  Fetching from: ${fetchUrl}`);
-          const response = await fetch(fetchUrl);
-          expect(response.ok).toBe(true);
-          if (!response.ok)
-            throw new Error(
-              `Failed to fetch subordinate statement from TA: ${response.status}`,
-            );
-
-          const subordinateJwt = await response.text();
+          const { subordinateStatement } =
+            await fetchTrustedSubordinateStatement(sub, {
+              fetch: fetchWithConfig(config.network),
+              trustAnchorUrls: [firstAnchor, ...otherAnchors],
+            });
+          log.debug(
+            "  Subordinate Statement verified with its superior's key; it carries the Entity Configuration signing key",
+          );
 
           const subordinateClaims = decodeJwtOrThrow<{ jwks: JwkSet }>(
-            subordinateJwt ?? "",
-            `Subordinate Statement from ${fetchUrl}`,
+            subordinateStatement,
+            `Subordinate Statement about ${sub}`,
           );
 
           log.debug("→ Checking public key in Subordinate Statement...");

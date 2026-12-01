@@ -12,7 +12,7 @@ The issuance flow validates credential issuance conformance according to [Creden
 
 - **CI_003**: Verifies that the Entity Configuration JWT is signed and was discovered through the OpenID Federation path. Checks that the HTTP response status is 200 and that the metadata was obtained via federation (not a fallback), confirming the issuer participates in the trust chain.
 
-- **CI_004**: Verifies that the public key used for signature verification is included in both the Credential Issuer's Entity Configuration and the Subordinate Statement fetched from the Trust Anchor. This ensures consistency and proper key distribution within the federation.
+- **CI_004**: Runs only with `trust_anchor.verify = true`. Builds and validates the Credential Issuer's Trust Chain up to a Trust Anchor in `trust.federation_trust_anchors`: every Entity Configuration verifies with its own keys, each Subordinate Statement is fetched from the `federation_fetch_endpoint` its issuer publishes and verifies with that issuer's key, and the chain ends at a configured Trust Anchor. It then checks that the Subordinate Statement about the Credential Issuer comes from one of its `authority_hints`, names it as `sub`, and that its `jwks` contains the key that signed the Credential Issuer's Entity Configuration. Skipped (not executed) when no Trust Anchor is configured.
 
 - **CI_005**: Inspects the Entity Configuration JWT and verifies the presence of at least one Trust Mark. Trust Marks are used to certify specific characteristics or compliance of the entity within the federation. This test is skipped for implementations using spec version 1.0.
 
