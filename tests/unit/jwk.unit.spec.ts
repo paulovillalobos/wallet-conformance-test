@@ -1,3 +1,7 @@
+import type { JwtSigner } from "@pagopa/io-wallet-oauth2";
+
+import { fetchAndValidateTrustChain } from "@pagopa/io-wallet-oid-federation";
+import { importJWK, SignJWT } from "jose";
 import {
   mkdtempSync,
   readdirSync,
@@ -7,11 +11,17 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createAndSaveKeys, createKeys } from "@/logic/jwk";
+import { createAndSaveKeys, createKeys, jwkFromSigner } from "@/logic/jwk";
 import { pemToBase64Der } from "@/logic/pem";
 import { loadJwks, loadJwksWithX5C } from "@/logic/utils";
+
+vi.mock("@pagopa/io-wallet-oid-federation", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@pagopa/io-wallet-oid-federation")>();
+  return { ...actual, fetchAndValidateTrustChain: vi.fn() };
+});
 
 const temporaryDirectories: string[] = [];
 
@@ -112,4 +122,51 @@ describe("JWK generation", () => {
     expect(savedKeyPair.privateKey).not.toHaveProperty("alg");
     expect(savedKeyPair.publicKey).not.toHaveProperty("alg");
   });
+});
+
+describe("JWK from a federation signer without trust_chain header", () => {
+  const RP_ENTITY_ID = "https://relying-party.example.org";
+
+  async function mockEntityConfiguration() {
+    const keyPair = await createKeys();
+    const entityConfiguration = await new SignJWT({
+      iss: RP_ENTITY_ID,
+      jwks: { keys: [keyPair.publicKey] },
+      sub: RP_ENTITY_ID,
+    })
+      .setProtectedHeader({
+        alg: "ES256",
+        kid: keyPair.publicKey.kid,
+        typ: "entity-statement+jwt",
+      })
+      .sign(await importJWK(keyPair.privateKey, "ES256"));
+    vi.mocked(fetchAndValidateTrustChain).mockReset();
+    vi.mocked(fetchAndValidateTrustChain).mockResolvedValue([
+      entityConfiguration,
+    ] as Awaited<ReturnType<typeof fetchAndValidateTrustChain>>);
+    return keyPair;
+  }
+
+  it.each([
+    ["the plain Entity Identifier", RP_ENTITY_ID],
+    ["the openid_federation client_id", `openid_federation:${RP_ENTITY_ID}`],
+  ])(
+    "resolves the trust chain of the Entity Identifier when iss is %s",
+    async (_label, iss) => {
+      const keyPair = await mockEntityConfiguration();
+      const signer = {
+        alg: "ES256",
+        kid: keyPair.publicKey.kid,
+        method: "federation",
+      } as JwtSigner;
+
+      const jwk = await jwkFromSigner(signer, { iss });
+
+      expect(vi.mocked(fetchAndValidateTrustChain)).toHaveBeenCalledWith(
+        RP_ENTITY_ID,
+        expect.anything(),
+      );
+      expect(jwk.kid).toBe(keyPair.publicKey.kid);
+    },
+  );
 });
