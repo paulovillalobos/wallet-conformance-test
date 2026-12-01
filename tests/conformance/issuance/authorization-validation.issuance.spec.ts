@@ -1,6 +1,7 @@
 /* eslint-disable max-lines-per-function */
 
 import { defineIssuanceTest } from "#/config/test-metadata";
+import { requestUriLifetimeMs } from "#/helpers/par-validation-helpers";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import { beforeAll, describe, expect, test } from "vitest";
 
@@ -168,7 +169,10 @@ testConfigs.forEach((testConfig) => {
           const { pushedAuthorizationRequestResponse: parResponse } =
             await orchestrator.runThroughPar();
           const expiration = new Promise((resolve) =>
-            setTimeout(resolve, parResponse.response?.expires_in ?? 60e3),
+            setTimeout(
+              resolve,
+              requestUriLifetimeMs(parResponse.response?.expires_in),
+            ),
           );
 
           //Wait for expiration of optional grace period

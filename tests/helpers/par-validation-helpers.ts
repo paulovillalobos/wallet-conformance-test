@@ -245,6 +245,19 @@ export async function createTamperedAttestationResponse(
 }
 
 /**
+ * Returns how long to wait, in milliseconds, for a request_uri to expire.
+ *
+ * The PAR response `expires_in` is the request_uri lifetime in seconds
+ * (RFC 9126 §2.2), while timers take milliseconds. When the issuer sends no
+ * `expires_in`, 60 seconds is assumed.
+ *
+ * @param expiresIn - The `expires_in` value of the PAR response, in seconds
+ */
+export function requestUriLifetimeMs(expiresIn: number | undefined): number {
+  return (expiresIn ?? 60) * 1000;
+}
+
+/**
  * Returns a SignJwtCallback that signs the JWT normally but then mutates
  * a claim in the payload without re-signing (breaking the cryptographic
  * signature integrity).
