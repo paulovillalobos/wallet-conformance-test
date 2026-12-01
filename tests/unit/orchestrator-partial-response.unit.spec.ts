@@ -269,6 +269,54 @@ describe("WalletIssuanceOrchestratorFlow.issuance()", () => {
     expect(result.tokenResponse).toBeUndefined();
   });
 
+  test("fails before PAR when the credential configuration has no scope", async () => {
+    // IT-Wallet 1.4.7 credential-issuer-metadata: the Wallet Instance MUST use
+    // the configuration's scope in the Pushed Authorization Request.
+    const metadataWithoutScope = makeStepSuccess({
+      discoveredVia: "federation" as const,
+      entityStatementClaims: {
+        iss: "https://issuer.example.com",
+        metadata: {
+          oauth_authorization_server: {
+            authorization_endpoint: "https://issuer.example.com/authorize",
+            pushed_authorization_request_endpoint:
+              "https://issuer.example.com/par",
+          },
+          openid_credential_issuer: {
+            credential_configurations_supported: {
+              dc_sd_jwt_PersonIdentificationData: {},
+            },
+            credential_endpoint: "https://issuer.example.com/credential",
+            nonce_endpoint: "https://issuer.example.com/nonce",
+          },
+        },
+        sub: "https://issuer.example.com",
+      },
+      status: 200,
+    });
+
+    vi.spyOn(
+      // @ts-expect-error accessing private field for testing
+      orchestrator.fetchMetadataStep,
+      "run",
+    ).mockResolvedValue(metadataWithoutScope);
+
+    const parSpy = vi.spyOn(
+      // @ts-expect-error accessing private field for testing
+      orchestrator.pushedAuthorizationRequestStep,
+      "run",
+    );
+
+    const result = await orchestrator.issuance();
+
+    expect(result.success).toBe(false);
+    expect(result.error?.message).toContain(
+      "credential configuration 'dc_sd_jwt_PersonIdentificationData' has no scope",
+    );
+    expect(parSpy).not.toHaveBeenCalled();
+    expect(result.pushedAuthorizationRequestResponse).toBeUndefined();
+  });
+
   test("step 3 (authorize) failure — returns partial response with success: false", async () => {
     const authorizeFailure = makeStepFailure(
       "authorization server rejected the request",
