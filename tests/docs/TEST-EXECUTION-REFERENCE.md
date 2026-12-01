@@ -172,7 +172,7 @@ These are negative tests that verify the token endpoint enforces all required va
 
 - **CI_014**: Verifies that the issued credential (SD-JWT VC or mdoc) is properly compiled and contains the expected claims. It uses a DCQL query to validate that the credential satisfies the requirements defined in the issuer's metadata for the requested credential type.
 
-- **CI_071**: Sends a credential request whose JWT proof is missing the `nonce` claim. Verifies that the issuer detects the missing mandatory claim and rejects the request, rather than proceeding with an unauthenticated proof.
+- **CI_071**: Sends a credential request whose JWT proof, built and signed by the credential key exactly as in the default step, is missing the `nonce` claim. Verifies that the issuer detects the missing mandatory claim and rejects the request, rather than proceeding with an unauthenticated proof.
 
 - **CI_072**: Constructs a batch credential request where the same proof JWT (with the same JWK) is duplicated in the `proofs.jwt` array. Verifies that the issuer rejects duplicate proof keys in a batch request. This test is skipped if the issuer does not advertise `batch_credential_issuance` in its metadata or if the wallet is configured for spec version 1.0.
 

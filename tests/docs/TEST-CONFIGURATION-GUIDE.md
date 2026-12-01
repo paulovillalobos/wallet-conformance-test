@@ -269,7 +269,7 @@ For tests requiring only one or a few deviant parameters, use factory helpers in
 | Helper                                 | Description                                                            |
 | -------------------------------------- | ---------------------------------------------------------------------- |
 | `signWithHS256(secret)`                | Signs proof with symmetric HS256 (CI_074)                              |
-| `signWithoutClaim(claim, key, pubKey)` | Removes a required claim from the proof (CI_071)                       |
+| `signWithoutClaim(claim, key, pubKey)` | Removes a required claim from the proof and re-signs it with `key`     |
 | `signWithPrivateKeyInHeader(keyPair)`  | Embeds private `d` in the `jwk` header (CI_076)                        |
 | `signWithWrongKey()`                   | Signs with an unrelated key but embeds a different public key (CI_075) |
 | `signWithWrongTyp(typ, key, pubKey)`   | Sets a wrong `typ` header (CI_073)                                     |

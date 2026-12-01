@@ -64,7 +64,10 @@ export function signWithHS256(secret: string): SignJwtCallback {
 
 /**
  * Returns a SignJwtCallback that strips a required claim from the JWT payload
- * before signing. Used for CI_071 (missing required claim).
+ * before signing with `realPrivateKey`. The proof header is kept, so pass the
+ * key it names. To drop a claim the step sets from an option (e.g. `nonce`
+ * in CI_071), prefer `withCredentialRequestOverrides` with that option set to
+ * `undefined`: the proof stays signed by the credential key.
  *
  * @param claim - The payload claim name to remove (e.g. "nonce", "iat", "iss")
  * @param realPrivateKey - The key to sign with after removing the claim
@@ -480,6 +483,20 @@ export function withPrivateKeyInDPoPHeader(
       return super.run({ ...options, dPoPOverride: dpop });
     }
   } as typeof CredentialRequestDefaultStep;
+}
+
+/**
+ * Credential request step whose JWT proof is built and signed by the credential
+ * key exactly as in the default step, only without `nonce` (CI_071 and the
+ * missing-nonce case of CI_085). Re-signing the proof with another key, as
+ * `signWithoutClaim("nonce", unitKey...)` did, leaves the `jwk` header naming
+ * the credential key, so an Issuer refuses the signature before it looks at the
+ * nonce and the missing nonce is never tested.
+ */
+export function withProofMissingNonce(
+  StepClass: typeof CredentialRequestDefaultStep,
+): typeof CredentialRequestDefaultStep {
+  return withCredentialRequestOverrides(StepClass, { nonce: undefined });
 }
 
 /**

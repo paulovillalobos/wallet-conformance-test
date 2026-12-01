@@ -8,7 +8,10 @@
  * its `jwk` header, so the issuer can only reject it for the claim under test.
  */
 
-import { withCredentialRequestOverrides } from "#/helpers/credential-validation-helpers";
+import {
+  withCredentialRequestOverrides,
+  withProofMissingNonce,
+} from "#/helpers/credential-validation-helpers";
 import { CredentialRequest } from "@pagopa/io-wallet-oid4vci";
 import { ItWalletSpecsVersion } from "@pagopa/io-wallet-utils";
 import { decodeProtectedHeader, EmbeddedJWK, jwtVerify } from "jose";
@@ -154,5 +157,17 @@ describe.each([
     const payload = await verifyWithHeaderKey(proof);
     expect(payload.aud).toBe(CREDENTIAL_ENDPOINT);
     expect(payload.nonce).toBe(C_NONCE);
+  });
+
+  it("withProofMissingNonce drops only nonce, still signed by the key in the proof's jwk header (CI_071)", async () => {
+    const proof = await runAndCaptureProof(
+      withProofMissingNonce(StubKeyAttestationStep),
+      walletVersion,
+    );
+
+    const payload = await verifyWithHeaderKey(proof);
+    expect(payload).not.toHaveProperty("nonce");
+    expect(payload.aud).toBe(CREDENTIAL_ISSUER);
+    expect(payload.iat).toBeTypeOf("number");
   });
 });

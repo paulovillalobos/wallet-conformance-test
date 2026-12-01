@@ -4,7 +4,6 @@ import { defineIssuanceTest } from "#/config/test-metadata";
 import { shiftClock } from "#/helpers";
 import {
   signWithHS256,
-  signWithoutClaim,
   signWithPrivateKeyInHeader,
   signWithWrongKey,
   signWithWrongTyp,
@@ -18,6 +17,7 @@ import {
   withNoAthDPoP,
   withNoDPoP,
   withPrivateKeyInDPoPHeader,
+  withProofMissingNonce,
   withStaleIatDPoP,
   withWrongAthDPoP,
   withWrongHtmDPoP,
@@ -248,14 +248,7 @@ testConfigs.forEach((testConfig) => {
           "→ Sending credential request with nonce claim removed from proof...",
         );
         const result = await runCredentialStep(
-          withCredentialSignJwtOverride(
-            testConfig.credentialRequestStepClass,
-            signWithoutClaim(
-              "nonce",
-              walletAttestationResponse.unitKey.privateKey,
-              walletAttestationResponse.unitKey.publicKey,
-            ),
-          ),
+          withProofMissingNonce(testConfig.credentialRequestStepClass),
         );
         log.debug("  Request completed");
 
@@ -1371,14 +1364,7 @@ testConfigs.forEach((testConfig) => {
           "→ [3/3] Sending credential request with nonce claim removed from proof JWT...",
         );
         const invalidProofResult = await runCredentialStep(
-          withCredentialSignJwtOverride(
-            testConfig.credentialRequestStepClass,
-            signWithoutClaim(
-              "nonce",
-              walletAttestationResponse.unitKey.privateKey,
-              walletAttestationResponse.unitKey.publicKey,
-            ),
-          ),
+          withProofMissingNonce(testConfig.credentialRequestStepClass),
         );
         expect(invalidProofResult.success).toBe(false);
         expect(
