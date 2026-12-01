@@ -31,6 +31,9 @@ import { assertStepSuccess } from "@/step/step-flow";
 
 const testConfig = await definePresentationTest("RedirectUriValidation");
 
+const SKIPPING_CROSS_DEVICE_MSG =
+  "Skipping because the presentation session under test is a Cross Device Flow: the Relying Party MUST return redirect_uri only in the Same Device Flow. Set presentation.flow_type = same-device (or --presentation-flow-type same-device) to assert this requirement";
+
 describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () => {
   const orchestrator = new WalletPresentationOrchestratorFlow(testConfig);
   const baseLog = orchestrator.getLog();
@@ -103,6 +106,18 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
   async function fetchUrl(url: string | URL): Promise<Response> {
     return fetchWithConfig(config.network)(url, { method: "GET" });
+  }
+
+  // Tests that follow the redirect_uri need the Same Device Flow, where the RP
+  // MUST return it (as RPR-19 and RPR-28 in happy.presentation.spec.ts).
+  function requireSameDeviceFlow(
+    log: Logger,
+    skip: (note?: string) => never,
+  ): void {
+    if (config.presentation.flow_type !== "same-device") {
+      log.warn(SKIPPING_CROSS_DEVICE_MSG);
+      skip(SKIPPING_CROSS_DEVICE_MSG);
+    }
   }
 
   // Opens the RP session this test posts to (see createRpSessionSource).
@@ -296,6 +311,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
       const result = await runRedirectStep(
@@ -342,6 +358,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid status endpoint URL...");
       const result = await runRedirectStep(
@@ -393,6 +410,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid status endpoint URL...");
       const redirectUrl = await fetchRedirectUrl(session);
@@ -428,6 +446,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
       const redirectUrl = await fetchRedirectUrl(session);
@@ -461,6 +480,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
       const redirectUrl = await fetchRedirectUrl(session);
@@ -500,6 +520,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Measuring redirect_uri HTTP response time...");
       const redirectUrl = await fetchRedirectUrl(session);
@@ -567,6 +588,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid status endpoint URL...");
       const statusUrl = await fetchRedirectUrl(session);
@@ -602,6 +624,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid status endpoint URL...");
       const statusUrl = await fetchRedirectUrl(session);
@@ -636,6 +659,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
       const redirectUrl = await fetchRedirectUrl(session);
@@ -673,6 +697,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
       const redirectUrl = await fetchRedirectUrl(session);
@@ -713,6 +738,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info(
         "→ Running redirect step to get a valid protected resource URL...",
@@ -759,6 +785,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
       const redirectUrl = await fetchRedirectUrl(session);
@@ -799,6 +826,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
       const redirectUrl = await fetchRedirectUrl(session);
@@ -946,6 +974,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid status endpoint URL...");
       const statusUrl = await fetchRedirectUrl(session);
@@ -985,6 +1014,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid status endpoint URL...");
       const renewalUrl = await fetchRedirectUrl(session);
@@ -1027,6 +1057,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
       const redirectUrl = await fetchRedirectUrl(session);
@@ -1069,6 +1100,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip);
       const session = await openSession(log, skip);
       log.info("→ Running redirect step to get a valid redirect_uri...");
       const redirectUrl = await fetchRedirectUrl(session);
