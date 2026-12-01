@@ -1,6 +1,7 @@
 /* eslint-disable max-lines-per-function */
 
 import { defineIssuanceTest } from "#/config/test-metadata";
+import { shiftClock } from "#/helpers";
 import {
   signWithHS256,
   signWithoutClaim,
@@ -656,7 +657,7 @@ testConfigs.forEach((testConfig) => {
       let testSuccess = false;
       try {
         log.debug("→ Advancing time 10 minutes into the future...");
-        vi.useFakeTimers({ now: Date.now() + 10 * 60 * 1000 });
+        shiftClock(10 * 60 * 1000);
         log.info("  Time advanced to: " + new Date(Date.now()).toISOString());
 
         log.debug("→ Sending credential request with future iat in proof...");
@@ -691,7 +692,7 @@ testConfigs.forEach((testConfig) => {
       let testSuccess = false;
       try {
         log.debug("→ Rewinding time 6 minutes into the past...");
-        vi.useFakeTimers({ now: Date.now() - 6 * 60 * 1000 });
+        shiftClock(-6 * 60 * 1000);
         log.debug("  Time set to: " + new Date(Date.now()).toISOString());
 
         log.debug("→ Sending credential request with stale iat in proof...");

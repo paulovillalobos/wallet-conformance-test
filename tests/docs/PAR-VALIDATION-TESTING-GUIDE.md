@@ -386,6 +386,7 @@ Use this to test `exp` and `iat` claim validation without actually waiting for t
 
 **Import:**
 ```typescript
+import { shiftClock } from "#/helpers";
 import { afterEach, vi } from "vitest";
 ```
 
@@ -398,7 +399,7 @@ test("CI_025: Token Expiration | ...", async () => {
   let testSuccess = false;
   try {
     // Freeze time 10 minutes in the past so the SDK produces an already-expired JWT
-    vi.useFakeTimers({ now: Date.now() - 10 * 60 * 1000 });
+    shiftClock(-10 * 60 * 1000);
 
     const result = await runParStep(testConfig.pushedAuthorizationRequestStepClass);
 
@@ -413,12 +414,12 @@ test("CI_025: Token Expiration | ...", async () => {
 });
 ```
 
-`vi.useFakeTimers({ now: <timestamp> })` replaces the global `Date.now()` with the provided value. The SDK uses the current time when setting `iat` and computing `exp`, so moving the clock 10 minutes into the past produces a JWT whose `exp` is already in the past from the server's perspective.
+`shiftClock(offsetMs)` calls `vi.useFakeTimers({ now: Date.now() + offsetMs, toFake: ["Date"] })`: it moves `Date.now()` and leaves timers real. Faking every timer would also stop the `AbortSignal.timeout` used by the HTTP client, and the request would hang until the test times out. The SDK uses the current time when setting `iat` and computing `exp`, so moving the clock 10 minutes into the past produces a JWT whose `exp` is already in the past from the server's perspective.
 
 #### CI_026 — Future `iat` claim
 
 ```typescript
-vi.useFakeTimers({ now: Date.now() + 10 * 60 * 1000 }); // +10 minutes
+shiftClock(10 * 60 * 1000); // +10 minutes
 ```
 
 Advancing the clock forward produces a JWT with `iat` 10 minutes ahead of the real current time, exceeding the server's clock-skew tolerance.
@@ -426,7 +427,7 @@ Advancing the clock forward produces a JWT with `iat` 10 minutes ahead of the re
 #### CI_026a — Stale `iat` (beyond 5-minute window)
 
 ```typescript
-vi.useFakeTimers({ now: Date.now() - 6 * 60 * 1000 }); // −6 minutes
+shiftClock(-6 * 60 * 1000); // −6 minutes
 ```
 
 A JWT issued 6 minutes ago has an `iat` that exceeds the 5-minute acceptance window. This is distinct from CI_025 (`exp` in the past): here the JWT is not technically expired (its `exp` is still in the future) but its `iat` is too old.
@@ -625,7 +626,7 @@ pnpm vitest run ../my-example/my-par-validation.issuance.spec.ts
 | Missing mandatory parameter | B | `withParOverrides({ param: undefined as unknown as T })` |
 | Fixed `jti` for replay tests | B | `withParOverrides({ jti: FIXED_JTI })` |
 | Unregistered / fake attestation | C | `createFakeAttestationResponse()` as `attestationOverride` |
-| Expired `exp` or future `iat` | D | `vi.useFakeTimers({ now: Date.now() ± offset })` |
+| Expired `exp` or future `iat` | D | `shiftClock(±offset)` |
 | Inject extra field into HTTP body | E | Custom `fetch` wrapper |
 | Tampered PoP JWT | F | `buildTamperedPopJwt({ ...options })` + `runParStepWithCustomPop()` |
 
