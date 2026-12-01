@@ -206,15 +206,20 @@ export async function encryptForRpSession(
   return jwe;
 }
 
-// Returns the federation Entity Identifier named by an RP client_id: the part after
-// the openid_federation prefix, or a plain https client_id (V1_0). An x509_hash
-// client_id is a certificate hash, not an Entity Identifier, so it never equals the
-// Entity Configuration sub; undefined is returned for it.
+// The Entity Identifier an RP client_id names: after openid_federation, or a
+// plain https client_id (remote-flow.rst: it "implicitly follow[s] the OpenID
+// Federation client identifier prefix"); undefined for x509_hash; else throws.
 export function federationEntityIdFromClientId(
   clientId: string,
 ): string | undefined {
   const { clientId: identifier, prefix } = extractClientIdPrefix(clientId);
-  return prefix === ClientIdPrefix.X509_HASH ? undefined : identifier;
+  if (prefix === ClientIdPrefix.X509_HASH) return undefined;
+  if (!identifier.startsWith("https://")) {
+    throw new Error(
+      `client_id ${clientId} is neither an openid_federation nor an x509_hash client identifier, nor an https Entity Identifier`,
+    );
+  }
+  return identifier;
 }
 
 // RPR-13 accepts the JARM encryption key either from the RP's federation JWKS or from an

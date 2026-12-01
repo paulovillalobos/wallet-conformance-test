@@ -155,6 +155,20 @@ describe("federationEntityIdFromClientId", () => {
     ).toBe("https://relying-party.example.org");
   });
 
+  it("throws for a client_id that has no valid prefix and is not an https Entity Identifier", () => {
+    expect(() => federationEntityIdFromClientId("relying-party")).toThrow(
+      "is neither an openid_federation nor an x509_hash",
+    );
+    expect(() =>
+      federationEntityIdFromClientId("http://relying-party.example.org"),
+    ).toThrow("is neither an openid_federation nor an x509_hash");
+    expect(() =>
+      federationEntityIdFromClientId(
+        "openid_federation:http://relying-party.example.org",
+      ),
+    ).toThrow("is neither an openid_federation nor an x509_hash");
+  });
+
   it("returns undefined for an x509_hash client_id (RPR-03 does not compare it with sub)", () => {
     expect(
       federationEntityIdFromClientId(
