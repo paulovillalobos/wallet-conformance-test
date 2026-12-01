@@ -8,8 +8,13 @@ WORKDIR /wallet-conformance-test
 # package: the Chrome that Puppeteer downloads is a glibc build that does not run
 # on Alpine, it would land in /root/.cache while the tool runs as node, and none
 # is published for linux/arm64. The apk package exists for both architectures.
+# Docker's default seccomp profile blocks Chromium's sandbox, so the PDF report,
+# which renders the tool's own HTML, runs it without one inside this image only
+# (PUPPETEER_NO_SANDBOX=1, read by src/report/pdf.ts alone). The headless
+# authorization loads the target's pages and always keeps the sandbox.
 ENV PUPPETEER_SKIP_DOWNLOAD=true \
-    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
+    PUPPETEER_NO_SANDBOX=1
 
 COPY package.json pnpm-lock.yaml ./
 

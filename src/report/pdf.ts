@@ -6,7 +6,17 @@ export async function renderPdf(html: string): Promise<Buffer> {
   let browser: Browser | undefined;
 
   try {
-    browser = await puppeteer.launch({ headless: true });
+    browser = await puppeteer.launch({
+      // Container runtimes (Docker's default seccomp profile) block the
+      // namespaces Chromium's sandbox needs, so it cannot start there. The
+      // image sets PUPPETEER_NO_SANDBOX=1; everywhere else the sandbox stays on,
+      // since the report renders strings supplied by the entity under test.
+      args:
+        process.env.PUPPETEER_NO_SANDBOX === "1"
+          ? ["--no-sandbox", "--disable-setuid-sandbox"]
+          : [],
+      headless: true,
+    });
 
     const page = await browser.newPage();
     await page.setContent(html, { waitUntil: "load" });
