@@ -76,6 +76,32 @@ export function buildAuthorizationErrorResponse(
   });
 }
 
+// RPR-81, remote-flow.rst wallet_nonce: "REQUIRED if previously provided by
+// Wallet Instance". The Wallet sends one only with request_uri_method=post.
+export function checkWalletNonceBinding(
+  requestObjectFetch: undefined | { body?: string; method: string },
+  requestObjectWalletNonce: unknown,
+): { skipReason: string } | { walletNonce: string } {
+  const walletNonce =
+    requestObjectFetch?.method.toUpperCase() === "POST"
+      ? new URLSearchParams(requestObjectFetch.body ?? "").get("wallet_nonce")
+      : null;
+  if (!walletNonce) {
+    return {
+      skipReason:
+        "The Wallet sent no wallet_nonce (request_uri_method is not post); validation is not applicable",
+    };
+  }
+  if (requestObjectWalletNonce !== walletNonce) {
+    throw new Error(
+      requestObjectWalletNonce === undefined
+        ? `Request Object has no wallet_nonce although the Wallet sent ${walletNonce}`
+        : `Request Object wallet_nonce ${String(requestObjectWalletNonce)} differs from the ${walletNonce} the Wallet sent`,
+    );
+  }
+  return { walletNonce };
+}
+
 // Gives each test its own Relying Party session, since an RP may accept one
 // response per session (OpenID4VP 1.0 §13.3). A static authorize_request_url
 // that cannot open a new session, or serves a used one, skips the test.

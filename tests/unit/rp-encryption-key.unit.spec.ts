@@ -2,6 +2,7 @@ import type { Jwk } from "@pagopa/io-wallet-oauth2";
 
 import {
   buildAuthorizationErrorResponse,
+  checkWalletNonceBinding,
   createRpSessionSource,
   encryptForRpSession,
   federationEntityIdFromClientId,
@@ -266,5 +267,42 @@ describe("buildAuthorizationErrorResponse", () => {
     );
 
     expect(body.has("state")).toBe(false);
+  });
+});
+
+describe("checkWalletNonceBinding (RPR-81)", () => {
+  const post = (body: string) => ({ body, method: "POST" });
+
+  it("fails when the Wallet sent wallet_nonce and the Request Object has none", () => {
+    expect(() =>
+      checkWalletNonceBinding(post("wallet_nonce=n-1"), undefined),
+    ).toThrow("Request Object has no wallet_nonce");
+  });
+
+  it("fails when the Request Object carries another wallet_nonce", () => {
+    expect(() =>
+      checkWalletNonceBinding(post("wallet_nonce=n-1"), "n-2"),
+    ).toThrow("differs");
+  });
+
+  it("passes when the Request Object echoes the wallet_nonce the Wallet sent", () => {
+    expect(
+      checkWalletNonceBinding(
+        post("wallet_metadata=%7B%7D&wallet_nonce=n-1"),
+        "n-1",
+      ),
+    ).toEqual({ walletNonce: "n-1" });
+  });
+
+  it("skips only when the Wallet sent no wallet_nonce", () => {
+    expect(
+      checkWalletNonceBinding({ method: "GET" }, undefined),
+    ).toHaveProperty("skipReason");
+    expect(checkWalletNonceBinding(undefined, undefined)).toHaveProperty(
+      "skipReason",
+    );
+    expect(
+      checkWalletNonceBinding(post("wallet_metadata=%7B%7D"), undefined),
+    ).toHaveProperty("skipReason");
   });
 });

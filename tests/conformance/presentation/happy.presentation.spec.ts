@@ -4,6 +4,7 @@ import { assertPresentationFlowSuccess } from "#/helpers/flow-assertion-helpers"
 import {
   assertSignedPresentation,
   assertVpTokenRecord,
+  checkWalletNonceBinding,
   federationEntityIdFromClientId,
   findRpEncryptionKey,
   isCompactJwt,
@@ -1522,24 +1523,20 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
       expect(authorizationRequestResult.response).toBeDefined();
 
       const response = authorizationRequestResult.response;
-      const walletNonce = response?.walletNonce;
       const requestWalletNonce = response?.requestObject.wallet_nonce;
+      log.debug(`  Request Object wallet_nonce: ${requestWalletNonce}`);
 
-      expect(walletNonce).toBeDefined();
-      log.debug(`  Wallet-sent wallet_nonce: ${walletNonce}`);
-
-      if (!requestWalletNonce) {
-        log.debug(
-          "  ℹ Request Object does not include wallet_nonce; validation is not applicable",
-        );
-        skip(
-          "Request Object does not include wallet_nonce; validation is not applicable",
-        );
+      const binding = checkWalletNonceBinding(
+        response?.requestObjectFetch,
+        requestWalletNonce,
+      );
+      if ("skipReason" in binding) {
+        log.debug(`  ℹ ${binding.skipReason}`);
+        skip(binding.skipReason);
         return;
       }
 
-      log.debug(`  Request Object wallet_nonce: ${requestWalletNonce}`);
-      expect(requestWalletNonce).toBe(walletNonce);
+      log.debug(`  Wallet-sent wallet_nonce: ${binding.walletNonce}`);
       log.debug("  ✅ Request Object wallet_nonce is bound to wallet input");
 
       testSuccess = true;
