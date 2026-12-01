@@ -1253,7 +1253,6 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
         const presentations = normalizePresentationArray(
           requestedPresentation.id,
           vpToken[requestedPresentation.id],
-          walletVersion,
         );
 
         log.debug(
@@ -1987,11 +1986,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
 
       for (const requestedPresentation of requestedPresentations) {
         const { format, id } = requestedPresentation;
-        const presentations = normalizePresentationArray(
-          id,
-          vpToken[id],
-          walletVersion,
-        );
+        const presentations = normalizePresentationArray(id, vpToken[id]);
         expect(presentations.length).toBeGreaterThan(0);
         log.debug(
           `  ${id}: ${presentations.length} signed presentation(s) for ${format}`,
@@ -2031,7 +2026,6 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
       const sdJwtKbJwtPresentations = readSdJwtKbJwtPresentationsForRequest(
         requestObject,
         vpToken,
-        walletVersion,
       );
       expect(sdJwtKbJwtPresentations.length).toBeGreaterThan(0);
 
@@ -2065,7 +2059,6 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
       const sdJwtKbJwtPresentations = readSdJwtKbJwtPresentationsForRequest(
         requestObject,
         vpToken,
-        walletVersion,
       );
 
       const macAlgorithms = new Set(["HS256", "HS384", "HS512"]);
@@ -2122,7 +2115,6 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
       const sdJwtKbJwtPresentations = readSdJwtKbJwtPresentationsForRequest(
         requestObject,
         vpToken,
-        walletVersion,
       );
 
       log.debug("→ Decoding KB-JWT payloads...");
@@ -2175,7 +2167,6 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
       const sdJwtKbJwtPresentations = readSdJwtKbJwtPresentationsForRequest(
         requestObject,
         vpToken,
-        walletVersion,
       );
       expect(sdJwtKbJwtPresentations.length).toBeGreaterThan(0);
 
@@ -2222,7 +2213,6 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
       const sdJwtKbJwtPresentations = readSdJwtKbJwtPresentationsForRequest(
         requestObject,
         vpToken,
-        walletVersion,
       );
       expect(sdJwtKbJwtPresentations.length).toBeGreaterThan(0);
 

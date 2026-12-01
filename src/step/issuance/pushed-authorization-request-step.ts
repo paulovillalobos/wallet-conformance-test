@@ -13,14 +13,6 @@ import { getCallbackRedirectUri } from "@/logic/constants";
 import { StepFlow, StepResponse } from "@/step";
 import { AttestationResponse } from "@/types";
 
-/**
- * IT-Wallet 1.4.x PAR `state`: random alphanumeric string, minimum length 32.
- * Special characters (including UUID hyphens) are not allowed.
- */
-export function createParState(): string {
-  return randomBytes(16).toString("hex");
-}
-
 export type IssuanceResponseMode = "direct_post.jwt" | "form_post.jwt";
 
 export type PushedAuthorizationRequestExecuteResponse =
@@ -93,43 +85,6 @@ export interface PushedAuthorizationRequestStepOptions {
    * Wallet Attestation used to authenticate the client, it will be loaded from the configuration
    */
   walletAttestation: Omit<AttestationResponse, "created">;
-}
-
-/**
- * Resolve space-separated PAR scope values from credential_configurations_supported.
- */
-export function resolveParScopeFromCredentialConfigurations(
-  credentialConfigurationIds: string[],
-  credentialConfigurationsSupported:
-    | Record<string, { scope?: string } | undefined>
-    | undefined,
-): string {
-  if (!credentialConfigurationsSupported) {
-    throw new Error(
-      "Cannot resolve PAR scope: credential_configurations_supported is missing from issuer metadata",
-    );
-  }
-
-  const scopes: string[] = [];
-  for (const id of credentialConfigurationIds) {
-    const scope = credentialConfigurationsSupported[id]?.scope;
-    if (!scope) {
-      throw new Error(
-        `Cannot resolve PAR scope: credential configuration '${id}' has no scope in issuer metadata`,
-      );
-    }
-    if (!scopes.includes(scope)) {
-      scopes.push(scope);
-    }
-  }
-
-  if (scopes.length === 0) {
-    throw new Error(
-      "Cannot resolve PAR scope: no credential configuration ids were provided",
-    );
-  }
-
-  return scopes.join(" ");
 }
 
 /**
@@ -287,4 +242,49 @@ export class PushedAuthorizationRequestDefaultStep extends StepFlow {
       `Unsupported or missing issuance response mode: ${String(responseMode)}`,
     );
   }
+}
+
+/**
+ * IT-Wallet 1.4.x PAR `state`: random alphanumeric string, minimum length 32.
+ * Special characters (including UUID hyphens) are not allowed.
+ */
+export function createParState(): string {
+  return randomBytes(16).toString("hex");
+}
+
+/**
+ * Resolve space-separated PAR scope values from credential_configurations_supported.
+ */
+export function resolveParScopeFromCredentialConfigurations(
+  credentialConfigurationIds: string[],
+  credentialConfigurationsSupported:
+    | Record<string, undefined | { scope?: string }>
+    | undefined,
+): string {
+  if (!credentialConfigurationsSupported) {
+    throw new Error(
+      "Cannot resolve PAR scope: credential_configurations_supported is missing from issuer metadata",
+    );
+  }
+
+  const scopes: string[] = [];
+  for (const id of credentialConfigurationIds) {
+    const scope = credentialConfigurationsSupported[id]?.scope;
+    if (!scope) {
+      throw new Error(
+        `Cannot resolve PAR scope: credential configuration '${id}' has no scope in issuer metadata`,
+      );
+    }
+    if (!scopes.includes(scope)) {
+      scopes.push(scope);
+    }
+  }
+
+  if (scopes.length === 0) {
+    throw new Error(
+      "Cannot resolve PAR scope: no credential configuration ids were provided",
+    );
+  }
+
+  return scopes.join(" ");
 }

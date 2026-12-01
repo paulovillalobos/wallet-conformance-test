@@ -171,7 +171,7 @@ describe("WalletIssuanceOrchestratorFlow.issuance()", () => {
         },
         openid_credential_issuer: {
           credential_configurations_supported: {
-            dc_sd_jwt_PersonIdentificationData: {},
+            dc_sd_jwt_PersonIdentificationData: { scope: "pid" },
           },
           credential_endpoint: "https://issuer.example.com/credential",
           nonce_endpoint: "https://issuer.example.com/nonce",
@@ -235,7 +235,7 @@ describe("WalletIssuanceOrchestratorFlow.issuance()", () => {
           },
           openid_credential_issuer: {
             credential_configurations_supported: {
-              dc_sd_jwt_PersonIdentificationData: {},
+              dc_sd_jwt_PersonIdentificationData: { scope: "pid" },
             },
             credential_endpoint: "https://issuer.example.com/credential",
             nonce_endpoint: "https://issuer.example.com/nonce",
@@ -592,7 +592,7 @@ describe("WalletIssuanceOrchestratorFlow.issuance()", () => {
           openid_credential_issuer: {
             batch_credential_issuance: { batch_size: 3 },
             credential_configurations_supported: {
-              dc_sd_jwt_PersonIdentificationData: {},
+              dc_sd_jwt_PersonIdentificationData: { scope: "pid" },
             },
             credential_endpoint: "https://issuer.example.com/credential",
             nonce_endpoint: "https://issuer.example.com/nonce",
@@ -755,7 +755,7 @@ describe("WalletIssuanceOrchestratorFlow.issuance()", () => {
                   }
                 : {}),
               credential_configurations_supported: {
-                dc_sd_jwt_PersonIdentificationData: {},
+                dc_sd_jwt_PersonIdentificationData: { scope: "pid" },
               },
               credential_endpoint: "https://issuer.example.com/credential",
               nonce_endpoint: "https://issuer.example.com/nonce",

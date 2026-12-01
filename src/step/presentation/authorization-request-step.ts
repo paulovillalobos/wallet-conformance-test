@@ -70,11 +70,20 @@ export type AuthorizationRequestStepResponse = StepResponse & {
   response?: AuthorizationRequestExecuteStepResponse;
 };
 
+type RequestObjectClientMetadata =
+  ParsedAuthorizeRequestResult["payload"]["client_metadata"];
+
 interface RequestObjectFetchDetails {
   body?: string;
   contentType?: string;
   method: string;
   url: string;
+}
+
+interface ResponseEncryptionParameters {
+  alg: string;
+  enc: string;
+  encValuesSupported?: string[];
 }
 
 type WalletMetadata = NonNullable<
@@ -208,42 +217,15 @@ export class AuthorizationRequestDefaultStep extends StepFlow {
       );
       log.info("VP Token built successfully from DCQL query.");
 
-      const encryptedResponseEncValues =
-        (requestObject.client_metadata
-          ?.encrypted_response_enc_values_supported as string[] | undefined) ??
-        (options.verifierMetadata
-          ?.encrypted_response_enc_values_supported as string[] | undefined) ??
-        (options.verifierMetadata?.id_token_encrypted_response_enc as
-          | string[]
-          | undefined);
-
-      // Key management alg (ECDH-ES), not content encryption (A128GCM).
-      // Metadata may expose these as string[] (values_supported style).
-      const pickAlg = (value: unknown): string | undefined => {
-        if (typeof value === "string" && value.length > 0) return value;
-        if (Array.isArray(value)) {
-          const first = value.find(
-            (item) => typeof item === "string" && item.length > 0,
-          );
-          return typeof first === "string" ? first : undefined;
-        }
-        return undefined;
-      };
-
-      const authorizationEncryptedResponseAlg =
-        pickAlg(options.verifierMetadata?.authorization_encrypted_response_alg) ||
-        pickAlg(options.verifierMetadata?.id_token_encrypted_response_alg) ||
-        pickAlg(verifierEncryptionPublicJwk?.alg) ||
-        "ECDH-ES";
-
-      const authorizationEncryptedResponseEnc =
-        pickAlg(options.verifierMetadata?.authorization_encrypted_response_enc) ||
-        encryptedResponseEncValues?.[0] ||
-        "A128GCM";
+      const responseEncryption = resolveResponseEncryption(
+        requestObject.client_metadata,
+        options.verifierMetadata,
+        verifierEncryptionPublicJwk,
+      );
 
       const authorizationResponse = await createAuthorizationResponse({
-        authorization_encrypted_response_alg: authorizationEncryptedResponseAlg,
-        authorization_encrypted_response_enc: authorizationEncryptedResponseEnc,
+        authorization_encrypted_response_alg: responseEncryption.alg,
+        authorization_encrypted_response_enc: responseEncryption.enc,
         callbacks: {
           ...partialCallbacksWithTrustAnchorUrls(
             this.config.trust.federation_trust_anchors,
@@ -253,7 +235,8 @@ export class AuthorizationRequestDefaultStep extends StepFlow {
         config: this.ioWalletSdkConfig,
         requestObject,
         rpJwks: {
-          encrypted_response_enc_values_supported: encryptedResponseEncValues,
+          encrypted_response_enc_values_supported:
+            responseEncryption.encValuesSupported,
           jwks: verifierJwks ?? { keys: [] },
         },
         vp_token,
@@ -310,4 +293,49 @@ function buildWalletMetadata(walletProviderBaseUrl: string): WalletMetadata {
     response_types_supported: ["vp_token"],
     vp_formats_supported: walletVpFormatsSupported,
   };
+}
+
+// Key management alg (ECDH-ES), not content encryption (A128GCM).
+// Metadata may expose these as string[] (values_supported style).
+function pickAlg(value: unknown): string | undefined {
+  if (typeof value === "string" && value.length > 0) return value;
+  if (Array.isArray(value)) {
+    const first = value.find(
+      (item) => typeof item === "string" && item.length > 0,
+    );
+    return typeof first === "string" ? first : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Selects the JWE alg/enc used to encrypt the Authorization Response
+ * (direct_post.jwt) and the enc values forwarded to the SDK.
+ */
+function resolveResponseEncryption(
+  clientMetadata: RequestObjectClientMetadata,
+  verifierMetadata: ItWalletCredentialVerifierMetadata | undefined,
+  verifierEncryptionPublicJwk: Jwk | undefined,
+): ResponseEncryptionParameters {
+  const encValuesSupported =
+    (clientMetadata?.encrypted_response_enc_values_supported as
+      | string[]
+      | undefined) ??
+    (verifierMetadata?.encrypted_response_enc_values_supported as
+      | string[]
+      | undefined) ??
+    (verifierMetadata?.id_token_encrypted_response_enc as string[] | undefined);
+
+  const alg =
+    pickAlg(verifierMetadata?.authorization_encrypted_response_alg) ||
+    pickAlg(verifierMetadata?.id_token_encrypted_response_alg) ||
+    pickAlg(verifierEncryptionPublicJwk?.alg) ||
+    "ECDH-ES";
+
+  const enc =
+    pickAlg(verifierMetadata?.authorization_encrypted_response_enc) ||
+    encValuesSupported?.[0] ||
+    "A128GCM";
+
+  return { alg, enc, encValuesSupported };
 }

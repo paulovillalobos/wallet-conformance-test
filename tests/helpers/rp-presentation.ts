@@ -1,6 +1,5 @@
 import type { Jwk } from "@pagopa/io-wallet-oauth2";
 
-import { ItWalletSpecsVersion } from "@pagopa/io-wallet-utils";
 import { decodeSdJwt } from "@sd-jwt/core";
 import { digest } from "@sd-jwt/crypto-nodejs";
 
@@ -97,7 +96,6 @@ export function isCompactJwt(value: string): boolean {
 export function normalizePresentationArray(
   id: string,
   presentationOrArray: string | string[] | undefined,
-  _walletVersion: ItWalletSpecsVersion,
 ): string[] {
   if (!presentationOrArray) {
     throw new Error(`vp_token.${id} is missing`);
@@ -231,7 +229,6 @@ export async function readSdJwtDisclosedClaimNames(
 export function readSdJwtKbJwtPresentations(
   vpToken: Record<string, string | string[] | undefined>,
   requestedPresentations: RequestedPresentation[],
-  walletVersion: ItWalletSpecsVersion,
 ): SdJwtKbJwtPresentation[] {
   const sdJwtRequests = requestedPresentations.filter(
     ({ format }) => format === "dc+sd-jwt",
@@ -241,11 +238,7 @@ export function readSdJwtKbJwtPresentations(
   }
 
   return sdJwtRequests.flatMap(({ id }) => {
-    const presentations = normalizePresentationArray(
-      id,
-      vpToken[id],
-      walletVersion,
-    );
+    const presentations = normalizePresentationArray(id, vpToken[id]);
 
     return presentations.map((presentation) => {
       const { kbJwt } = readSdJwtPresentationParts(id, presentation);
@@ -257,18 +250,13 @@ export function readSdJwtKbJwtPresentations(
 export function readSdJwtKbJwtPresentationsForRequest(
   requestObject: unknown,
   vpToken: unknown,
-  walletVersion: ItWalletSpecsVersion,
 ): SdJwtKbJwtPresentation[] {
   const requestedPresentations = readDcqlCredentials(requestObject).map(
     (credential, index) => readRequestedPresentation(credential, index),
   );
   assertVpTokenRecord(vpToken);
 
-  return readSdJwtKbJwtPresentations(
-    vpToken,
-    requestedPresentations,
-    walletVersion,
-  );
+  return readSdJwtKbJwtPresentations(vpToken, requestedPresentations);
 }
 
 export function readSdJwtPresentationParts(

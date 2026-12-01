@@ -84,7 +84,7 @@ testConfigs.forEach((testConfig) => {
         ctx.credentialConfigurationIds,
         ctx.fetchMetadataResponse.response?.entityStatementClaims?.metadata
           ?.openid_credential_issuer?.credential_configurations_supported as
-          | Record<string, { scope?: string } | undefined>
+          | Record<string, undefined | { scope?: string }>
           | undefined,
       );
 

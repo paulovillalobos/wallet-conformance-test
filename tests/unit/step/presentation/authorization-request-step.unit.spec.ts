@@ -195,7 +195,7 @@ describe("AuthorizationRequestDefaultStep", () => {
   // -------------------------------------------------------------------------
 
   describe("enc algorithm selection", () => {
-    it("passes encrypted_response_enc_values_supported array to rpJwks when only the array is present in verifier metadata", async () => {
+    it("forwards encrypted_response_enc_values_supported to rpJwks and selects its value as enc when only the array is present", async () => {
       setupHappyPathMocks();
 
       const verifierMetadata = {
@@ -218,8 +218,8 @@ describe("AuthorizationRequestDefaultStep", () => {
       expect(callArgs.rpJwks.encrypted_response_enc_values_supported).toEqual([
         "A256GCM",
       ]);
-      // The scalar must be undefined so the SDK applies its own selection logic
-      expect(callArgs.authorization_encrypted_response_enc).toBeUndefined();
+      // OpenID4VP 1.0 §8.3: enc is obtained from encrypted_response_enc_values_supported
+      expect(callArgs.authorization_encrypted_response_enc).toBe("A256GCM");
     });
 
     it("passes authorization_encrypted_response_enc scalar directly when present in verifier metadata", async () => {
@@ -247,7 +247,7 @@ describe("AuthorizationRequestDefaultStep", () => {
       );
     });
 
-    it("passes undefined for authorization_encrypted_response_enc when no enc fields are set, letting the SDK use its default", async () => {
+    it("defaults authorization_encrypted_response_enc to A128GCM when no enc fields are set", async () => {
       setupHappyPathMocks();
 
       // Neither scalar nor array present
@@ -266,7 +266,8 @@ describe("AuthorizationRequestDefaultStep", () => {
 
       const callArgs = getCreateAuthorizationResponseOptions();
 
-      expect(callArgs.authorization_encrypted_response_enc).toBeUndefined();
+      // OpenID4VP 1.0 §8.3: "allowing for the default value of A128GCM when not explicitly set"
+      expect(callArgs.authorization_encrypted_response_enc).toBe("A128GCM");
     });
 
     it("passes multiple enc values from the supported array to rpJwks intact", async () => {
@@ -374,7 +375,7 @@ describe("AuthorizationRequestDefaultStep", () => {
       );
     });
 
-    it("passes undefined for authorization_encrypted_response_alg when not set, letting the SDK use its default", async () => {
+    it("defaults authorization_encrypted_response_alg to ECDH-ES when neither metadata nor the encryption key sets it", async () => {
       setupHappyPathMocks();
 
       const verifierMetadata = {
@@ -391,7 +392,8 @@ describe("AuthorizationRequestDefaultStep", () => {
       });
 
       const callArgs = getCreateAuthorizationResponseOptions();
-      expect(callArgs.authorization_encrypted_response_alg).toBeUndefined();
+      // HAIP 1.0 / IT-Wallet 1.4.7 remote flow: ECDH-ES key agreement on P-256
+      expect(callArgs.authorization_encrypted_response_alg).toBe("ECDH-ES");
     });
   });
 

@@ -641,7 +641,7 @@ export class WalletIssuanceOrchestratorFlow {
     const scope = resolveParScopeFromCredentialConfigurations(
       credentialConfigurationIds,
       credentialConfigsSupported as
-        | Record<string, { scope?: string } | undefined>
+        | Record<string, undefined | { scope?: string }>
         | undefined,
     );
 

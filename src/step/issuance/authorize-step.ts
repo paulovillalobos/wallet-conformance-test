@@ -1,3 +1,5 @@
+import type { ElementHandle, Page } from "puppeteer";
+
 import {
   AuthorizationResponse,
   sendAuthorizationResponseAndExtractCode,
@@ -464,28 +466,14 @@ export class AuthorizeDefaultStep extends StepFlow {
   }
 }
 
-function isTruthyEnv(value: string | undefined): boolean {
-  if (!value) {
-    return false;
-  }
-  const normalized = value.trim().toLowerCase();
-  return normalized === "1" || normalized === "true" || normalized === "yes";
-}
-
 async function clickAndWaitForNavigation(
-  page: {
-    waitForNavigation: (options: {
-      waitUntil: "domcontentloaded";
-    }) => Promise<unknown>;
-    evaluate: (
-      fn: (el: Element) => void,
-      el: unknown,
-    ) => Promise<unknown>;
-  },
-  element: unknown,
+  page: Page,
+  element: ElementHandle,
 ): Promise<void> {
   await Promise.all([
-    page.waitForNavigation({ waitUntil: "domcontentloaded" }).catch(() => undefined),
+    page
+      .waitForNavigation({ waitUntil: "domcontentloaded" })
+      .catch(() => undefined),
     // DOM click avoids Puppeteer "not clickable" on covered/hidden nodes.
     page.evaluate((el) => {
       (el as HTMLElement).click();
@@ -495,11 +483,16 @@ async function clickAndWaitForNavigation(
 
 async function completeAuthorizeHeadless(
   authorizeUrl: string,
-  log: { debug: (...args: unknown[]) => void; info: (...args: unknown[]) => void },
+  log: {
+    debug: (...args: unknown[]) => void;
+    info: (...args: unknown[]) => void;
+  },
 ): Promise<void> {
   const username = process.env.CONFIG_IDP_USERNAME || "user";
   const password = process.env.CONFIG_IDP_PASSWORD || "wct-demo";
-  const timeoutMs = Number(process.env.CONFIG_AUTHORIZE_HEADLESS_TIMEOUT_MS || "120000");
+  const timeoutMs = Number(
+    process.env.CONFIG_AUTHORIZE_HEADLESS_TIMEOUT_MS || "120000",
+  );
 
   const puppeteer = await import("puppeteer");
   const executablePath =
@@ -515,7 +508,6 @@ async function completeAuthorizeHeadless(
     ],
     ...(executablePath ? { executablePath } : {}),
     headless: true,
-    ignoreHTTPSErrors: true,
   });
 
   try {
@@ -546,8 +538,12 @@ async function completeAuthorizeHeadless(
       if (usernameInput && passwordInput) {
         await page.evaluate(
           (userSel, passSel, user, pass) => {
-            const userEl = document.querySelector(userSel) as HTMLInputElement | null;
-            const passEl = document.querySelector(passSel) as HTMLInputElement | null;
+            const userEl = document.querySelector(
+              userSel,
+            ) as HTMLInputElement | null;
+            const passEl = document.querySelector(
+              passSel,
+            ) as HTMLInputElement | null;
             if (!userEl || !passEl) {
               return;
             }
@@ -564,13 +560,16 @@ async function completeAuthorizeHeadless(
           password,
         );
         const submit =
-          (await page.$('button#submit, button[type="submit"], input[type="submit"]')) ??
-          null;
+          (await page.$(
+            'button#submit, button[type="submit"], input[type="submit"]',
+          )) ?? null;
         if (submit) {
           await clickAndWaitForNavigation(page, submit);
         } else {
           await page.keyboard.press("Enter");
-          await page.waitForNavigation({ waitUntil: "domcontentloaded" }).catch(() => undefined);
+          await page
+            .waitForNavigation({ waitUntil: "domcontentloaded" })
+            .catch(() => undefined);
         }
         lastActionAt = Date.now();
         continue;
@@ -595,7 +594,9 @@ async function completeAuthorizeHeadless(
         );
         log.info(`Headless authorize selecting CIE OIDC: ${href}`);
         await Promise.all([
-          page.waitForNavigation({ waitUntil: "domcontentloaded" }).catch(() => undefined),
+          page
+            .waitForNavigation({ waitUntil: "domcontentloaded" })
+            .catch(() => undefined),
           page.goto(href, { waitUntil: "domcontentloaded" }),
         ]);
         lastActionAt = Date.now();
@@ -630,6 +631,14 @@ async function completeAuthorizeHeadless(
   } finally {
     await browser.close();
   }
+}
+
+function isTruthyEnv(value: string | undefined): boolean {
+  if (!value) {
+    return false;
+  }
+  const normalized = value.trim().toLowerCase();
+  return normalized === "1" || normalized === "true" || normalized === "yes";
 }
 
 /** Opens the given URL in the system default browser (cross-platform). */

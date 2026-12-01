@@ -14,15 +14,6 @@ import { createLogger } from "./logs";
 
 const log = createLogger().withTag("jwt");
 
-function firstString(value: unknown): string | undefined {
-  if (typeof value === "string" && value.length > 0) return value;
-  if (Array.isArray(value)) {
-    const first = value.find((item) => typeof item === "string" && item.length > 0);
-    return typeof first === "string" ? first : undefined;
-  }
-  return undefined;
-}
-
 export interface VerifyJwtCallbackOptions {
   trustAnchorUrls?: string[];
 }
@@ -52,6 +43,17 @@ export function signJwtCallback(privateJwks: JWK[]): SignJwtCallback {
       signerJwk: publicJwk as Jwk,
     };
   };
+}
+
+function firstString(value: unknown): string | undefined {
+  if (typeof value === "string" && value.length > 0) return value;
+  if (Array.isArray(value)) {
+    const first = value.find(
+      (item) => typeof item === "string" && item.length > 0,
+    );
+    return typeof first === "string" ? first : undefined;
+  }
+  return undefined;
 }
 
 /**

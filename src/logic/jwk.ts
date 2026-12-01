@@ -3,12 +3,12 @@ import {
   type JwtSigner,
   type VerifyJwtCallback,
 } from "@pagopa/io-wallet-oauth2";
+import { extractClientIdPrefix } from "@pagopa/io-wallet-oid4vp";
 import {
   fetchAndValidateTrustChain,
   jsonWebKeySchema,
   jsonWebKeySetSchema,
 } from "@pagopa/io-wallet-oid-federation";
-import { extractClientIdPrefix } from "@pagopa/io-wallet-oid4vp";
 import { parseWithErrorHandling } from "@pagopa/io-wallet-utils";
 import * as x509 from "@peculiar/x509";
 import {
@@ -24,11 +24,6 @@ import { KeyPair, KeyPairJwk } from "@/types";
 
 import { loadCertificate } from "./pem";
 import { buildCertPath, partialCallbacksWithTrustAnchorUrls } from "./utils";
-
-function resolveFederationEntityId(issuer: string): string {
-  const { clientId } = extractClientIdPrefix(issuer);
-  return clientId;
-}
 
 export interface CreateKeysOptions {
   /**
@@ -321,6 +316,11 @@ async function jwkFromFederation(
   if (!federationJwk) throw new Error("key not found in trust chain");
 
   return federationJwk;
+}
+
+function resolveFederationEntityId(issuer: string): string {
+  const { clientId } = extractClientIdPrefix(issuer);
+  return clientId;
 }
 
 function toNonEmptyTrustAnchorUrls(
