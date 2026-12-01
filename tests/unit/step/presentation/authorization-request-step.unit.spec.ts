@@ -226,7 +226,7 @@ describe("AuthorizationRequestDefaultStep", () => {
       expect(callArgs.authorization_encrypted_response_enc).toBe("A256GCM");
     });
 
-    it("passes authorization_encrypted_response_enc scalar directly when present in verifier metadata", async () => {
+    it("passes authorization_encrypted_response_enc scalar directly when present in V1_0 verifier metadata", async () => {
       setupHappyPathMocks();
 
       const verifierMetadata = {
@@ -236,7 +236,8 @@ describe("AuthorizationRequestDefaultStep", () => {
         encrypted_response_enc_values_supported: ["A256GCM"],
       } as unknown as ItWalletCredentialVerifierMetadata;
 
-      const step = makeStep();
+      // authorization_encrypted_response_enc is the IT-Wallet 1.0 parameter
+      const step = makeStep(undefined, ItWalletSpecsVersion.V1_0);
       await step.run({
         authorizeRequestUrl: stubAuthorizeRequestUrl,
         credentials: [],
@@ -249,6 +250,72 @@ describe("AuthorizationRequestDefaultStep", () => {
       expect(callArgs.authorization_encrypted_response_enc).toBe(
         "A128CBC-HS256",
       );
+    });
+
+    it("prefers A256GCM when authorization_encrypted_response_enc lists both A128GCM and A256GCM", async () => {
+      setupHappyPathMocks();
+
+      // iam-proxy-italia publishes the supported values as an array
+      const verifierMetadata = {
+        ...baseVerifierMetadata,
+        authorization_encrypted_response_enc: ["A128GCM", "A256GCM"],
+        encrypted_response_enc_values_supported: ["A128GCM", "A256GCM"],
+      } as unknown as ItWalletCredentialVerifierMetadata;
+
+      const step = makeStep();
+      await step.run({
+        authorizeRequestUrl: stubAuthorizeRequestUrl,
+        credentials: [],
+        verifierMetadata,
+        walletAttestation: {} as never,
+      });
+
+      const callArgs = getCreateAuthorizationResponseOptions();
+
+      expect(callArgs.authorization_encrypted_response_enc).toBe("A256GCM");
+    });
+
+    it.each([ItWalletSpecsVersion.V1_3, ItWalletSpecsVersion.V1_4])(
+      "takes enc from encrypted_response_enc_values_supported before the 1.0-only authorization_encrypted_response_enc on %s",
+      async (walletVersion) => {
+        setupHappyPathMocks();
+
+        const verifierMetadata = {
+          ...baseVerifierMetadata,
+          authorization_encrypted_response_enc: "A128CBC-HS256",
+          encrypted_response_enc_values_supported: ["A128GCM", "A256GCM"],
+        } as unknown as ItWalletCredentialVerifierMetadata;
+
+        await makeStep(undefined, walletVersion).run({
+          authorizeRequestUrl: stubAuthorizeRequestUrl,
+          credentials: [],
+          verifierMetadata,
+          walletAttestation: {} as never,
+        });
+
+        const callArgs = getCreateAuthorizationResponseOptions();
+        expect(callArgs.authorization_encrypted_response_enc).toBe("A256GCM");
+      },
+    );
+
+    it("falls back to authorization_encrypted_response_enc on V1_4 when no standard enc list is published", async () => {
+      setupHappyPathMocks();
+
+      // iam-proxy-italia publishes only the 1.0 parameter, as an array
+      const verifierMetadata = {
+        ...baseVerifierMetadata,
+        authorization_encrypted_response_enc: ["A128GCM", "A256GCM"],
+      } as unknown as ItWalletCredentialVerifierMetadata;
+
+      await makeStep(undefined, ItWalletSpecsVersion.V1_4).run({
+        authorizeRequestUrl: stubAuthorizeRequestUrl,
+        credentials: [],
+        verifierMetadata,
+        walletAttestation: {} as never,
+      });
+
+      const callArgs = getCreateAuthorizationResponseOptions();
+      expect(callArgs.authorization_encrypted_response_enc).toBe("A256GCM");
     });
 
     it("defaults authorization_encrypted_response_enc to A128GCM when no enc fields are set", async () => {
@@ -296,6 +363,27 @@ describe("AuthorizationRequestDefaultStep", () => {
       expect(callArgs.rpJwks.encrypted_response_enc_values_supported).toEqual([
         "A256GCM",
       ]);
+    });
+
+    it("prefers A256GCM when the verifier lists both A128GCM and A256GCM", async () => {
+      setupHappyPathMocks();
+
+      const verifierMetadata = {
+        ...baseVerifierMetadata,
+        encrypted_response_enc_values_supported: ["A128GCM", "A256GCM"],
+      } as unknown as ItWalletCredentialVerifierMetadata;
+
+      const step = makeStep();
+      await step.run({
+        authorizeRequestUrl: stubAuthorizeRequestUrl,
+        credentials: [],
+        verifierMetadata,
+        walletAttestation: {} as never,
+      });
+
+      const callArgs = getCreateAuthorizationResponseOptions();
+
+      expect(callArgs.authorization_encrypted_response_enc).toBe("A256GCM");
     });
 
     it("passes multiple enc values from the supported array to rpJwks intact", async () => {

@@ -224,6 +224,7 @@ export class AuthorizationRequestDefaultStep extends StepFlow {
         clientMetadata,
         options.verifierMetadata,
         verifierEncryptionPublicJwk,
+        this.config.wallet.wallet_version,
       );
 
       const authorizationResponse = await createAuthorizationResponse({
@@ -335,13 +336,15 @@ function pickAlg(value: unknown): string | undefined {
 }
 
 /**
- * Selects the JWE alg/enc used to encrypt the Authorization Response
- * (direct_post.jwt) and the enc values forwarded to the SDK.
+ * JWE alg/enc of the Authorization Response (direct_post.jwt). enc comes from
+ * encrypted_response_enc_values_supported (client_metadata, then RP metadata);
+ * the 1.0 authorization_encrypted_response_enc is only a last fallback.
  */
 function resolveResponseEncryption(
   clientMetadata: RequestObjectClientMetadata,
   verifierMetadata: ItWalletCredentialVerifierMetadata | undefined,
   verifierEncryptionPublicJwk: Jwk | undefined,
+  walletVersion: ItWalletSpecsVersion,
 ): ResponseEncryptionParameters {
   const encValuesSupported =
     toEncValues(clientMetadata?.encrypted_response_enc_values_supported) ??
@@ -354,12 +357,21 @@ function resolveResponseEncryption(
     pickAlg(verifierEncryptionPublicJwk?.alg) ||
     "ECDH-ES";
 
+  const legacyEnc = selectPreferredEnc(
+    toEncValues(verifierMetadata?.authorization_encrypted_response_enc),
+  );
   const enc =
-    pickAlg(verifierMetadata?.authorization_encrypted_response_enc) ||
-    encValuesSupported?.[0] ||
-    "A128GCM";
+    (walletVersion === ItWalletSpecsVersion.V1_0
+      ? legacyEnc || selectPreferredEnc(encValuesSupported)
+      : selectPreferredEnc(encValuesSupported) || legacyEnc) || "A128GCM";
 
   return { alg, enc, encValuesSupported };
+}
+
+// HAIP 1.0 and IT-Wallet 1.4: with both AES-GCM variants available the
+// Wallet prefers A256GCM; otherwise the verifier's first listed value.
+function selectPreferredEnc(values: string[] | undefined): string | undefined {
+  return values?.includes("A256GCM") ? "A256GCM" : values?.[0];
 }
 
 // enc metadata is either a values_supported array or, as for the OpenID
