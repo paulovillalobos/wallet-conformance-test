@@ -1,6 +1,7 @@
 import type { Jwk } from "@pagopa/io-wallet-oauth2";
 
 import {
+  buildAuthorizationErrorResponse,
   createRpSessionSource,
   encryptForRpSession,
   federationEntityIdFromClientId,
@@ -239,5 +240,31 @@ describe("createRpSessionSource", () => {
 
     await nextSession();
     await expect(nextSession()).rejects.toThrow("script failed");
+  });
+});
+
+describe("buildAuthorizationErrorResponse", () => {
+  it("echoes the Request Object state in the Authorization Error Response", () => {
+    const body = buildAuthorizationErrorResponse(
+      { state: "3be39b69-6ac1-41aa-921b-3e6c07ddcb03" },
+      "access_denied",
+      "User denied the presentation request",
+    );
+
+    expect(Object.fromEntries(body)).toEqual({
+      error: "access_denied",
+      error_description: "User denied the presentation request",
+      state: "3be39b69-6ac1-41aa-921b-3e6c07ddcb03",
+    });
+  });
+
+  it("omits state when the Request Object has none", () => {
+    const body = buildAuthorizationErrorResponse(
+      {},
+      "invalid_request",
+      "Wallet rejected the authorization Request Object as invalid",
+    );
+
+    expect(body.has("state")).toBe(false);
   });
 });

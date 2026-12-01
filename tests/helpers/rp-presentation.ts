@@ -61,6 +61,21 @@ export function assertVpTokenRecord(
   }
 }
 
+// Authorization Error Response of an RP session; state is echoed when the
+// Request Object had one (RFC 6749 §4.1.2.1: "REQUIRED if a "state" parameter
+// was present in the client authorization request").
+export function buildAuthorizationErrorResponse(
+  requestObject: { state?: string },
+  error: string,
+  errorDescription: string,
+): URLSearchParams {
+  return new URLSearchParams({
+    error,
+    error_description: errorDescription,
+    ...(requestObject.state ? { state: requestObject.state } : {}),
+  });
+}
+
 // Gives each test its own Relying Party session, since an RP may accept one
 // response per session (OpenID4VP 1.0 §13.3). A static authorize_request_url
 // that cannot open a new session, or serves a used one, skips the test.

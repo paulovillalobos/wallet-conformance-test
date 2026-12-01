@@ -4,6 +4,7 @@ import type { CreateAuthorizationResponseResult } from "@pagopa/io-wallet-oid4vp
 import { definePresentationTest } from "#/config/test-metadata";
 import { postToResponseUri } from "#/helpers";
 import {
+  buildAuthorizationErrorResponse,
   createRpSessionSource,
   type RpSessionResult,
 } from "#/helpers/rp-presentation";
@@ -186,11 +187,11 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
       log.info(
         "→ Posting an invalid_request Authorization Error Response to response_uri...",
       );
-      const errorBody = new URLSearchParams({
-        error: "invalid_request",
-        error_description:
-          "Wallet rejected the authorization Request Object as invalid",
-      });
+      const errorBody = buildAuthorizationErrorResponse(
+        session.requestObject,
+        "invalid_request",
+        "Wallet rejected the authorization Request Object as invalid",
+      );
       const response = await postToResponseUri(session.responseUri, {
         body: errorBody.toString(),
         contentType: "application/x-www-form-urlencoded",
@@ -873,10 +874,11 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
       log.info(
         "→ Posting a wallet cancellation Authorization Error Response to response_uri...",
       );
-      const errorBody = new URLSearchParams({
-        error: "access_denied",
-        error_description: "User cancelled the Same Device Flow",
-      });
+      const errorBody = buildAuthorizationErrorResponse(
+        session.requestObject,
+        "access_denied",
+        "User cancelled the Same Device Flow",
+      );
       const response = await postToResponseUri(session.responseUri, {
         body: errorBody.toString(),
         contentType: "application/x-www-form-urlencoded",
@@ -1234,10 +1236,11 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
       log.info("→ Posting an explicit authorization error to response_uri...");
 
       // Send an OAuth 2.0 error response per OpenID4VP spec instead of a success JARM
-      const errorBody = new URLSearchParams({
-        error: "access_denied",
-        error_description: "User denied the presentation request",
-      });
+      const errorBody = buildAuthorizationErrorResponse(
+        session.requestObject,
+        "access_denied",
+        "User denied the presentation request",
+      );
       const response = await postToResponseUri(session.responseUri, {
         body: errorBody.toString(),
       });
@@ -1247,8 +1250,8 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
       log.info(
         "→ Validating RP accepted or acknowledged the error response...",
       );
-      // The RP should acknowledge the error (status may vary: 200 or 4xx depending on RP implementation)
-      // The key check: the response must be a valid JSON body, not a server crash
+      // The error carries the session's state, so the RP can link it to the request
+      // and must answer 200 once it has processed it (OpenID4VP 1.0 §8.2).
       expect(
         response.status,
         "RP must respond 200 to wallet error responses per OID4VP §8.2",
@@ -1287,11 +1290,11 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
     try {
       const session = await openSession(log, skip);
       log.info("→ Posting authorization error as x-www-form-urlencoded...");
-      const errorBody = new URLSearchParams({
-        error: "invalid_request",
-        error_description: "Wallet could not satisfy the requested credentials",
-        state: "conformance-test-state-rpr-109",
-      });
+      const errorBody = buildAuthorizationErrorResponse(
+        session.requestObject,
+        "invalid_request",
+        "Wallet could not satisfy the requested credentials",
+      );
       const response = await postToResponseUri(session.responseUri, {
         body: errorBody.toString(),
         contentType: "application/x-www-form-urlencoded",
