@@ -130,7 +130,13 @@ export class AuthorizeDefaultStep extends StepFlow {
     const headless = isTruthyEnv(process.env.CONFIG_AUTHORIZE_HEADLESS);
     if (headless) {
       this.log.info(`Completing authorization headlessly at: ${authorizeUrl}`);
-      await completeAuthorizeHeadless(authorizeUrl, this.log);
+      await completeAuthorizeHeadless({
+        // Accept invalid certificates only when unsafe TLS was configured.
+        acceptInsecureCerts:
+          this.config.network.tls_reject_unauthorized === false,
+        authorizeUrl,
+        log: this.log,
+      });
     } else {
       this.log.info(`Opening browser at: ${authorizeUrl}`);
       openBrowser(authorizeUrl);
@@ -481,13 +487,18 @@ async function clickAndWaitForNavigation(
   ]);
 }
 
-async function completeAuthorizeHeadless(
-  authorizeUrl: string,
+async function completeAuthorizeHeadless({
+  acceptInsecureCerts,
+  authorizeUrl,
+  log,
+}: {
+  acceptInsecureCerts: boolean;
+  authorizeUrl: string;
   log: {
     debug: (...args: unknown[]) => void;
     info: (...args: unknown[]) => void;
-  },
-): Promise<void> {
+  };
+}): Promise<void> {
   const username = process.env.CONFIG_IDP_USERNAME || "user";
   const password = process.env.CONFIG_IDP_PASSWORD || "wct-demo";
   const timeoutMs = Number(
@@ -500,10 +511,10 @@ async function completeAuthorizeHeadless(
     process.env.CHROME_PATH ||
     undefined;
   const browser = await puppeteer.default.launch({
+    acceptInsecureCerts,
     args: [
       "--no-sandbox",
       "--disable-setuid-sandbox",
-      "--ignore-certificate-errors",
       "--disable-dev-shm-usage",
     ],
     ...(executablePath ? { executablePath } : {}),

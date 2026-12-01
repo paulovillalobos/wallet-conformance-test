@@ -372,6 +372,14 @@ There are three equivalent ways to enable it, listed in priority order (highest 
    tls_reject_unauthorized = false
    ```
 
+The headless PID authorization (`CONFIG_AUTHORIZE_HEADLESS=1`) drives a
+Chromium browser, which checks certificates itself. With
+`tls_reject_unauthorized = true` (the default) Chromium trusts only the
+certificate authorities of the system trust store it uses, not those added to
+Node.js: a CA trusted only through Node (for example `NODE_EXTRA_CA_CERTS`)
+makes the browser step fail with a certificate error. Add that CA to the system
+trust store, or use unsafe TLS for local tests.
+
 ## 🎯 Running Conformance Tests
 
 The primary function of the tool is to run test suites for the main IT Wallet flows.
