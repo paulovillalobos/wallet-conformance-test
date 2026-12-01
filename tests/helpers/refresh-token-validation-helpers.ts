@@ -9,6 +9,7 @@ import {
 import { UnexpectedStatusCodeError } from "@pagopa/io-wallet-utils";
 import { exportJWK, generateKeyPair } from "jose";
 import { randomUUID } from "node:crypto";
+import { rmSync } from "node:fs";
 import { z } from "zod";
 
 import type {
@@ -19,8 +20,10 @@ import type {
 
 import {
   createKeys,
+  type CredentialResponseBackup,
   fetchWithConfig,
   partialCallbacks,
+  saveCredentialResponseBackup,
   signJwtCallback,
 } from "@/logic";
 import { TokenRequestDefaultStep } from "@/step/issuance";
@@ -189,6 +192,14 @@ export function withRefreshTokenDPoPSignedByWrongKey(
 const oauthErrorBodySchema = z.object({ error: z.string() }).passthrough();
 
 /**
+ * Refresh token state a client keeps between re-issuance flows.
+ */
+export type RefreshTokenState = Omit<
+  CredentialResponseBackup,
+  "notification_id" | "refresh_token" | "transaction_id"
+> & { refresh_token: string };
+
+/**
  * Extracts the OAuth `error` field from a failed token request response.
  *
  * When the token endpoint returns a non-200 status, `fetchTokenResponse` throws
@@ -222,4 +233,30 @@ export function extractTokenError(
     })(),
   );
   return parsed.success ? parsed.data.error : undefined;
+}
+
+/**
+ * Writes `backup` as a notification backup under a fresh notification_id in the
+ * wallet's own `backup_storage_path`, runs `fn` with that id and removes the file
+ * afterwards. Only the notification backup is added: the wallet keys, stored
+ * credentials and Wallet Attestation stay those of the configured wallet, so the
+ * re-issuance flow reaches the Token Request.
+ */
+export async function withTemporaryNotificationBackup<T>(
+  backupStoragePath: string,
+  backup: RefreshTokenState,
+  fn: (notificationId: string) => Promise<T>,
+): Promise<T> {
+  const notificationId = `wct-refresh-token-${randomUUID()}`;
+  const savedPaths = saveCredentialResponseBackup(backupStoragePath, {
+    ...backup,
+    notification_id: notificationId,
+  });
+  try {
+    return await fn(notificationId);
+  } finally {
+    for (const savedPath of savedPaths) {
+      rmSync(savedPath, { force: true });
+    }
+  }
 }

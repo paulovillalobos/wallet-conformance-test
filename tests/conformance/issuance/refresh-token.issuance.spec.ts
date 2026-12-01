@@ -8,6 +8,7 @@ import {
   withInvalidRefreshTokenDPoP,
   withMissingRefreshTokenDPoP,
   withRefreshTokenDPoPSignedByWrongKey,
+  withTemporaryNotificationBackup,
 } from "#/helpers/refresh-token-validation-helpers";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import {
@@ -16,9 +17,6 @@ import {
 } from "@pagopa/io-wallet-utils";
 import { calculateJwkThumbprint, decodeJwt } from "jose";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
 
 import type {
@@ -30,7 +28,6 @@ import type { KeyPair } from "@/types";
 import {
   loadConfigWithHierarchy,
   loadNotificationCredentialResponseBackup,
-  saveCredentialResponseBackup,
 } from "@/logic";
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
 
@@ -378,32 +375,25 @@ testConfigs.forEach((testConfig) => {
           throw new Error("Input notification backup is undefined");
         }
 
-        const invalidNotificationId = `invalid-refresh-token-ci-096-${randomUUID()}`;
-        const tempBackupStoragePath = mkdtempSync(
-          path.join(tmpdir(), "wct-ci-096-backup-"),
-        );
+        // Only the notification backup is replaced: the wallet keys, stored
+        // credentials and Wallet Attestation in backup_storage_path stay valid,
+        // so the flow reaches the Token Request with the invalid Refresh Token.
         const negativeOrchestrator = new WalletIssuanceOrchestratorFlow(
           testConfig,
         );
-        negativeOrchestrator.getConfig().wallet.backup_storage_path =
-          tempBackupStoragePath;
-        negativeOrchestrator.getConfig().issuance.notification_id_reissuance =
-          invalidNotificationId;
-
-        saveCredentialResponseBackup(tempBackupStoragePath, {
-          access_token: "invalid-access-token-ci-096",
-          dpop_jwk: inputNotificationBackup.dPoPKey.privateKey,
-          notification_id: invalidNotificationId,
-          refresh_token: "invalid-refresh-token-ci-096",
-        });
-
-        const result = await (async () => {
-          try {
-            return await negativeOrchestrator.reissuance();
-          } finally {
-            rmSync(tempBackupStoragePath, { force: true, recursive: true });
-          }
-        })();
+        const result = await withTemporaryNotificationBackup(
+          negativeOrchestrator.getConfig().wallet.backup_storage_path,
+          {
+            access_token: "invalid-access-token-ci-096",
+            dpop_jwk: inputNotificationBackup.dPoPKey.privateKey,
+            refresh_token: `invalid-refresh-token-ci-096-${randomUUID()}`,
+          },
+          (notificationId) => {
+            negativeOrchestrator.getConfig().issuance.notification_id_reissuance =
+              notificationId;
+            return negativeOrchestrator.reissuance();
+          },
+        );
 
         expect(
           result.success,
