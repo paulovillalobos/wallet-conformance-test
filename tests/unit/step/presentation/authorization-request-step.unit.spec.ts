@@ -270,6 +270,30 @@ describe("AuthorizationRequestDefaultStep", () => {
       expect(callArgs.authorization_encrypted_response_enc).toBe("A128GCM");
     });
 
+    it("treats a scalar id_token_encrypted_response_enc as a single enc value", async () => {
+      setupHappyPathMocks();
+
+      const verifierMetadata = {
+        ...baseVerifierMetadata,
+        id_token_encrypted_response_enc: "A256GCM",
+      } as unknown as ItWalletCredentialVerifierMetadata;
+
+      const step = makeStep();
+      await step.run({
+        authorizeRequestUrl: stubAuthorizeRequestUrl,
+        credentials: [],
+        verifierMetadata,
+        walletAttestation: {} as never,
+      });
+
+      const callArgs = getCreateAuthorizationResponseOptions();
+
+      expect(callArgs.authorization_encrypted_response_enc).toBe("A256GCM");
+      expect(callArgs.rpJwks.encrypted_response_enc_values_supported).toEqual([
+        "A256GCM",
+      ]);
+    });
+
     it("passes multiple enc values from the supported array to rpJwks intact", async () => {
       setupHappyPathMocks();
 

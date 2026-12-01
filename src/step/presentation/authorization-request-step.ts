@@ -318,13 +318,9 @@ function resolveResponseEncryption(
   verifierEncryptionPublicJwk: Jwk | undefined,
 ): ResponseEncryptionParameters {
   const encValuesSupported =
-    (clientMetadata?.encrypted_response_enc_values_supported as
-      | string[]
-      | undefined) ??
-    (verifierMetadata?.encrypted_response_enc_values_supported as
-      | string[]
-      | undefined) ??
-    (verifierMetadata?.id_token_encrypted_response_enc as string[] | undefined);
+    toEncValues(clientMetadata?.encrypted_response_enc_values_supported) ??
+    toEncValues(verifierMetadata?.encrypted_response_enc_values_supported) ??
+    toEncValues(verifierMetadata?.id_token_encrypted_response_enc);
 
   const alg =
     pickAlg(verifierMetadata?.authorization_encrypted_response_alg) ||
@@ -338,4 +334,16 @@ function resolveResponseEncryption(
     "A128GCM";
 
   return { alg, enc, encValuesSupported };
+}
+
+// enc metadata is either a values_supported array or, as for the OpenID
+// Connect id_token_encrypted_response_enc, a single string value.
+function toEncValues(value: unknown): string[] | undefined {
+  if (typeof value === "string") {
+    return value.length > 0 ? [value] : undefined;
+  }
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === "string");
+  }
+  return undefined;
 }
