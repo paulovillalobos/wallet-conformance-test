@@ -45,13 +45,13 @@ import {
   getCredentialResponseCredentials,
   getCredentialResponseNotificationId,
   getCredentialResponseTransactionId,
-  getTokenResponseCredentialIdentifier,
   NonceRequestDefaultStep,
   NonceRequestResponse,
   NotificationRequestDefaultStep,
   NotificationRequestResponse,
   PushedAuthorizationRequestDefaultStep,
   PushedAuthorizationRequestResponse,
+  resolveCredentialRequestIdentifier,
   resolveParScopeFromCredentialConfigurations,
   TokenRequestDefaultStep,
   TokenRequestResponse,
@@ -296,8 +296,11 @@ export class WalletIssuanceOrchestratorFlow {
         walletAttestationResponse,
       } = await this.runThroughToken();
 
-      const { accessToken, credentialIdentifier } =
-        this.extractTokenCredentials(tokenResponse);
+      const {
+        accessToken,
+        credentialIdentifier,
+        useCredentialConfigurationId,
+      } = this.extractTokenCredentials(tokenResponse);
 
       const { credentialResponse, nonceResponse } =
         await this.requestCredentialWithToken({
@@ -308,6 +311,7 @@ export class WalletIssuanceOrchestratorFlow {
           dPoPKey,
           fetchMetadataResponse,
           tokenResponse,
+          useCredentialConfigurationId,
           walletAttestationResponse,
         });
 
@@ -391,8 +395,11 @@ export class WalletIssuanceOrchestratorFlow {
         notificationBackup.dPoPKey,
       );
 
-      const { accessToken, credentialIdentifier } =
-        this.extractTokenCredentials(tokenResponse);
+      const {
+        accessToken,
+        credentialIdentifier,
+        useCredentialConfigurationId,
+      } = this.extractTokenCredentials(tokenResponse);
 
       const { credentialResponse, nonceResponse } =
         await this.requestCredentialWithToken({
@@ -404,6 +411,7 @@ export class WalletIssuanceOrchestratorFlow {
           fallbackRefreshToken: notificationBackup.refresh_token,
           fetchMetadataResponse,
           tokenResponse,
+          useCredentialConfigurationId,
           walletAttestationResponse,
         });
 
@@ -765,15 +773,19 @@ export class WalletIssuanceOrchestratorFlow {
   private extractTokenCredentials(tokenResponse: TokenRequestResponse): {
     accessToken: string;
     credentialIdentifier: string;
+    useCredentialConfigurationId: boolean;
   } {
     const accessToken = tokenResponse.response?.access_token;
     if (!accessToken)
       throw new StepOutputError(TokenRequestDefaultStep.tag, "access_token");
     // Give the first one because batch issuance still targets a single credential identifier.
-    const credentialIdentifier =
-      getTokenResponseCredentialIdentifier(tokenResponse.response) ??
-      this.issuanceConfig.credentialConfigurationId;
-    return { accessToken, credentialIdentifier };
+    return {
+      accessToken,
+      ...resolveCredentialRequestIdentifier(
+        tokenResponse.response,
+        this.issuanceConfig.credentialConfigurationId,
+      ),
+    };
   }
 
   private getCredentialBatchSize(
@@ -914,6 +926,7 @@ export class WalletIssuanceOrchestratorFlow {
     fallbackRefreshToken,
     fetchMetadataResponse,
     tokenResponse,
+    useCredentialConfigurationId,
     walletAttestationResponse,
   }: {
     accessToken: string;
@@ -924,6 +937,7 @@ export class WalletIssuanceOrchestratorFlow {
     fallbackRefreshToken?: string;
     fetchMetadataResponse: FetchMetadataStepResponse;
     tokenResponse: TokenRequestResponse;
+    useCredentialConfigurationId?: boolean;
     walletAttestationResponse: AttestationResponse;
   }): Promise<{
     credentialResponse: CredentialRequestResponse;
@@ -970,6 +984,7 @@ export class WalletIssuanceOrchestratorFlow {
           ?.credential_endpoint,
       dPoPKey,
       nonce: nonce.c_nonce,
+      useCredentialConfigurationId,
       walletAttestation: walletAttestationResponse,
     });
     this._credentialResponse = credentialResponse;

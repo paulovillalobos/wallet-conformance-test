@@ -38,6 +38,7 @@ import {
   NotificationRequestResponse,
   PushedAuthorizationRequestResponse,
   TokenRequestResponse,
+  tokenResponseAuthorizationDetailsProblem,
 } from "@/step/issuance";
 import { AttestationResponse } from "@/types";
 
@@ -1278,6 +1279,22 @@ testConfigs.forEach((testConfig) => {
 
         expect(expiresAt).toBeGreaterThan(currentTime);
         expect(issuedAt).toBeLessThan(currentTime);
+
+        // 1.4.7 credential-issuance-endpoint.rst, Token Response:
+        // authorization_details "REQUIRED", with credential_identifiers. The
+        // flow fell back to credential_configuration_id so later steps ran.
+        const authorizationDetailsProblem = sdkConfig.isVersion(
+          ItWalletSpecsVersion.V1_4,
+        )
+          ? tokenResponseAuthorizationDetailsProblem(
+              tokenResponse.response,
+              testConfig.credentialConfigurationId,
+            )
+          : undefined;
+        expect(
+          authorizationDetailsProblem,
+          "The Token Response must carry authorization_details with credential_identifiers for the configuration under test",
+        ).toBeUndefined();
 
         testSuccess = true;
       } finally {

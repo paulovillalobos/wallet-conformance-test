@@ -152,7 +152,7 @@ These are negative tests that verify the token endpoint enforces all required va
 
 #### Token Request Tests
 
-- **CI_064**: Decodes the Access Token JWT from the token endpoint response and checks two timestamp claims: `exp` must be greater than the current Unix time (token is not yet expired), and `iat` must be less than the current Unix time (token was issued in the past). Confirms the Access Token is valid and immediately usable.
+- **CI_064**: Decodes the Access Token JWT from the token endpoint response and checks two timestamp claims: `exp` must be greater than the current Unix time (token is not yet expired), and `iat` must be less than the current Unix time (token was issued in the past). Confirms the Access Token is valid and immediately usable. With wallet version 1.4 it also requires the Token Response `authorization_details` to carry an entry for the credential configuration under test with `credential_identifiers` (REQUIRED in IT-Wallet 1.4.7 credential-issuance-endpoint.rst); without them the flow still continues with `credential_configuration_id`, so the later checks run.
 
 - **CI_066**: Checks that `token_type` equals `"DPoP"`. Computes the JWK thumbprint of the DPoP public key stored in the token response. For every token returned (Access Token, and Refresh Token if present), decodes the JWT and asserts that the `cnf.jkt` claim matches the computed thumbprint. Confirms each token is cryptographically bound to the DPoP key.
 

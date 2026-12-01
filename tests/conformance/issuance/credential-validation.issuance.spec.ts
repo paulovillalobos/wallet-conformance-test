@@ -53,8 +53,9 @@ import {
   CredentialRequestDefaultStep,
   CredentialRequestResponse,
   getCredentialResponseCredentials,
+  toCredentialConfigurationIdRequest,
 } from "@/step/issuance/credential-request-step";
-import { getTokenResponseCredentialIdentifier } from "@/step/issuance/token-request-step";
+import { resolveCredentialRequestIdentifier } from "@/step/issuance/token-request-step";
 import { AttestationResponse, RunThroughTokenContext } from "@/types";
 
 // ---------------------------------------------------------------------------
@@ -80,9 +81,10 @@ testConfigs.forEach((testConfig) => {
     let walletAttestationResponse: AttestationResponse;
     let fetchMetadataResponse: FetchMetadataStepResponse;
     let credentialConfigurationId: string;
-    // The identifier the Token Response returned; the configuration id only
-    // when the Token Response returned none.
+    // The identifier the Token Response returned; the configuration id, sent
+    // as credential_configuration_id, only when the Token Response returned none.
     let credentialIdentifier: string;
+    let useCredentialConfigurationId: boolean;
     let ioWalletSdkConfig: IoWalletSdkConfig;
 
     // -----------------------------------------------------------------------
@@ -107,9 +109,11 @@ testConfigs.forEach((testConfig) => {
         );
       }
       accessToken = rawAccessToken;
-      credentialIdentifier =
-        getTokenResponseCredentialIdentifier(tokenCtx.tokenResponse.response) ??
-        credentialConfigurationId;
+      ({ credentialIdentifier, useCredentialConfigurationId } =
+        resolveCredentialRequestIdentifier(
+          tokenCtx.tokenResponse.response,
+          credentialConfigurationId,
+        ));
 
       const rawCredentialEndpoint =
         entityStatementClaims?.metadata?.openid_credential_issuer
@@ -179,6 +183,7 @@ testConfigs.forEach((testConfig) => {
         credentialRequestEndpoint: credentialEndpoint,
         dPoPKey: tokenCtx.dPoPKey,
         nonce,
+        useCredentialConfigurationId,
         walletAttestation: walletAttestationResponse,
       });
     }
@@ -449,7 +454,9 @@ testConfigs.forEach((testConfig) => {
         ];
 
         const batchRequestWithDuplicates = {
-          ...batchRequest,
+          ...(useCredentialConfigurationId
+            ? toCredentialConfigurationIdRequest(batchRequest)
+            : batchRequest),
           proofs: {
             jwt: duplicatedJwtProofs,
           },

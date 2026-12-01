@@ -79,6 +79,20 @@ async function runAndCaptureProof(
   StepClass: typeof CredentialRequestDefaultStep,
   walletVersion: ItWalletSpecsVersion,
 ): Promise<string> {
+  const request = (await runAndCaptureRequest(StepClass, walletVersion)) as {
+    proof?: { jwt: string };
+    proofs?: { jwt: string[] };
+  };
+  const proof = request.proof?.jwt ?? request.proofs?.jwt[0];
+  if (!proof) throw new Error("no proof JWT was sent");
+  return proof;
+}
+
+async function runAndCaptureRequest(
+  StepClass: typeof CredentialRequestDefaultStep,
+  walletVersion: ItWalletSpecsVersion,
+  extraOptions: Partial<CredentialRequestStepOptions> = {},
+): Promise<CredentialRequest> {
   const walletUnitKey = await createKeys();
   const options: CredentialRequestStepOptions = {
     accessToken: "access-token",
@@ -94,6 +108,7 @@ async function runAndCaptureProof(
       providerKey: await createKeys(),
       unitKey: walletUnitKey,
     },
+    ...extraOptions,
   };
 
   const step = new StepClass(makeConfig(walletVersion), createQuietLogger());
@@ -103,12 +118,8 @@ async function runAndCaptureProof(
   const call = sdkMocks.fetchCredentialResponse.mock.calls[0]?.[0] as
     | undefined
     | { credentialRequest: CredentialRequest };
-  const request = call?.credentialRequest as
-    | undefined
-    | { proof?: { jwt: string }; proofs?: { jwt: string[] } };
-  const proof = request?.proof?.jwt ?? request?.proofs?.jwt[0];
-  if (!proof) throw new Error("no proof JWT was sent");
-  return proof;
+  if (!call) throw new Error("no credential request was sent");
+  return call.credentialRequest;
 }
 
 /** Verifies the proof against the key in its own `jwk` header. */
@@ -169,5 +180,30 @@ describe.each([
     expect(payload).not.toHaveProperty("nonce");
     expect(payload.aud).toBe(CREDENTIAL_ISSUER);
     expect(payload.iat).toBeTypeOf("number");
+  });
+
+  it("sends credential_identifier when the Token Response returned one", async () => {
+    const request = await runAndCaptureRequest(
+      StubKeyAttestationStep,
+      walletVersion,
+    );
+
+    expect(request.credential_identifier).toBe(
+      "dc_sd_jwt_PersonIdentificationData",
+    );
+    expect(request).not.toHaveProperty("credential_configuration_id");
+  });
+
+  it("sends credential_configuration_id, not credential_identifier, when the Token Response returned no credential_identifiers", async () => {
+    const request = await runAndCaptureRequest(
+      StubKeyAttestationStep,
+      walletVersion,
+      { useCredentialConfigurationId: true },
+    );
+
+    expect(request.credential_configuration_id).toBe(
+      "dc_sd_jwt_PersonIdentificationData",
+    );
+    expect(request).not.toHaveProperty("credential_identifier");
   });
 });

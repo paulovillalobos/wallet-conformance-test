@@ -104,6 +104,13 @@ export interface CredentialRequestStepOptions {
   nonce: string;
 
   /**
+   * Send `credentialIdentifier` as `credential_configuration_id` instead of
+   * `credential_identifier`: the Token Response returned no
+   * credential_identifiers (see resolveCredentialRequestIdentifier).
+   */
+  useCredentialConfigurationId?: boolean;
+
+  /**
    * Wallet Attestation used to authenticate the client, it will be loaded from the configuration
    */
   walletAttestation: Omit<AttestationResponse, "created">;
@@ -214,10 +221,13 @@ export class CredentialRequestDefaultStep extends StepFlow {
 
     return this.execute<CredentialRequestExecuteResponse>(async () => {
       log.info("Creating the Credential Request...");
-      const credentialRequest = await this.buildCredentialRequest(
+      const builtRequest = await this.buildCredentialRequest(
         options,
         credentialKeyPairs,
       );
+      const credentialRequest = options.useCredentialConfigurationId
+        ? toCredentialConfigurationIdRequest(builtRequest)
+        : builtRequest;
       log.debug(
         "Credential Request:",
         JSON.stringify(credentialRequest, null, 2),
@@ -515,4 +525,21 @@ export function isImmediateCredentialRequestResponse(
   response: CredentialRequestExecuteResponse | undefined,
 ): response is ImmediateCredentialRequestExecuteResponse {
   return response !== undefined && "credentials" in response;
+}
+
+/**
+ * Moves the SDK's `credential_identifier` to `credential_configuration_id`.
+ * createCredentialRequest always writes `credential_identifier`, which
+ * IT-Wallet allows only when the Token Response returned credential_identifiers;
+ * otherwise the request carries `credential_configuration_id` instead. The proofs
+ * do not cover either parameter, so they stay valid.
+ */
+export function toCredentialConfigurationIdRequest(
+  request: CredentialRequest,
+): CredentialRequest {
+  const { credential_identifier: credentialConfigurationId, ...rest } = request;
+  return {
+    ...rest,
+    credential_configuration_id: credentialConfigurationId,
+  } as CredentialRequest;
 }

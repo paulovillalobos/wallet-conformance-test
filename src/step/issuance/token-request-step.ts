@@ -143,13 +143,87 @@ export class TokenRequestDefaultStep extends StepFlow {
 }
 
 /**
- * Returns the credential_identifier the Token Response made available: the
- * first entry of `credential_identifiers` in the first `authorization_details`
- * object, or `undefined` when the Token Response returned none.
- * The Credential Request must use one of these values (OpenID4VCI 1.0 §8.2).
+ * Returns the credential_identifier the Token Response made available for
+ * the credential configuration under test: the first `credential_identifiers`
+ * entry of the `authorization_details` object whose
+ * `credential_configuration_id` is that configuration. When no entry is for
+ * it but another entry has identifiers (a refresh token granted for another
+ * configuration, as in re-issuance), its first identifier: once the Token
+ * Response returned credential_identifiers, credential_configuration_id "MUST
+ * NOT be used" (IT-Wallet 1.4.7). `undefined` when the Token Response
+ * returned none. The Credential Request must use one of these values
+ * (OpenID4VCI 1.0 §8.2).
  */
 export function getTokenResponseCredentialIdentifier(
   response: TokenRequestExecuteResponse | undefined,
+  credentialConfigurationId: string,
 ): string | undefined {
-  return response?.authorization_details?.[0]?.credential_identifiers?.[0];
+  const detail =
+    findAuthorizationDetail(response, credentialConfigurationId) ??
+    response?.authorization_details?.find(
+      (entry) => (entry.credential_identifiers?.length ?? 0) > 0,
+    );
+  return detail?.credential_identifiers?.[0];
+}
+
+/**
+ * The identifier a Credential Request uses after this Token Response: the
+ * Token Response credential_identifier when it returned one, otherwise the
+ * configuration id, to be sent as `credential_configuration_id`.
+ * IT-Wallet 1.4.7 credential-issuance-endpoint.rst, credential_configuration_id:
+ * "REQUIRED if credential_identifiers parameter is absent in the Token
+ * Response. It MUST NOT be used otherwise." A V1_4 Token Response without them
+ * fails CI_064 (tokenResponseAuthorizationDetailsProblem); the fallback only
+ * lets the later steps run.
+ */
+export function resolveCredentialRequestIdentifier(
+  response: TokenRequestExecuteResponse | undefined,
+  credentialConfigurationId: string,
+): { credentialIdentifier: string; useCredentialConfigurationId: boolean } {
+  const credentialIdentifier = getTokenResponseCredentialIdentifier(
+    response,
+    credentialConfigurationId,
+  );
+  return credentialIdentifier
+    ? { credentialIdentifier, useCredentialConfigurationId: false }
+    : {
+        credentialIdentifier: credentialConfigurationId,
+        useCredentialConfigurationId: true,
+      };
+}
+
+/**
+ * What is wrong with the Token Response `authorization_details` for the
+ * credential configuration under test, or undefined when it is right.
+ * IT-Wallet 1.4.7 credential-issuance-endpoint.rst, Token Response:
+ * authorization_details "REQUIRED. ... it MUST include the following claim:
+ * credential_identifiers".
+ */
+export function tokenResponseAuthorizationDetailsProblem(
+  response: TokenRequestExecuteResponse | undefined,
+  credentialConfigurationId: string,
+): string | undefined {
+  if (!response?.authorization_details?.length) {
+    return "The Token Response has no authorization_details, which IT-Wallet 1.4.7 makes REQUIRED";
+  }
+  const detail = findAuthorizationDetail(response, credentialConfigurationId);
+  if (!detail) {
+    return `The Token Response authorization_details has no entry for credential_configuration_id ${credentialConfigurationId}`;
+  }
+  if (!detail.credential_identifiers?.length) {
+    return `The Token Response authorization_details entry for ${credentialConfigurationId} has no credential_identifiers, which IT-Wallet 1.4.7 requires`;
+  }
+  return undefined;
+}
+
+function findAuthorizationDetail(
+  response: TokenRequestExecuteResponse | undefined,
+  credentialConfigurationId: string,
+):
+  | NonNullable<TokenRequestExecuteResponse["authorization_details"]>[number]
+  | undefined {
+  return response?.authorization_details?.find(
+    (detail) =>
+      detail.credential_configuration_id === credentialConfigurationId,
+  );
 }

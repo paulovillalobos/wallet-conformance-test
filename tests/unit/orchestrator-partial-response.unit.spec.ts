@@ -595,13 +595,24 @@ describe("WalletIssuanceOrchestratorFlow.issuance()", () => {
       "run",
     ).mockResolvedValue(nonceSuccess as never);
 
-    vi.spyOn(
-      // @ts-expect-error accessing private field for testing
-      orchestrator.credentialRequestStep,
-      "run",
-    ).mockResolvedValue(credentialFailure);
+    const credentialRunSpy = vi
+      .spyOn(
+        // @ts-expect-error accessing private field for testing
+        orchestrator.credentialRequestStep,
+        "run",
+      )
+      .mockResolvedValue(credentialFailure);
 
     const result = await orchestrator.issuance();
+
+    // The Token Response has no credential_identifiers: the configuration id
+    // goes out as credential_configuration_id.
+    expect(credentialRunSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        credentialIdentifier: "dc_sd_jwt_PersonIdentificationData",
+        useCredentialConfigurationId: true,
+      }),
+    );
 
     expect(
       result.success,
@@ -657,7 +668,10 @@ describe("WalletIssuanceOrchestratorFlow.issuance()", () => {
     const tokenSuccess = makeStepSuccess({
       access_token: "mock-access-token",
       authorization_details: [
-        { credential_identifiers: ["token-credential-id", "other-id"] },
+        {
+          credential_configuration_id: "dc_sd_jwt_PersonIdentificationData",
+          credential_identifiers: ["token-credential-id", "other-id"],
+        },
       ],
       dPoPKey: {
         privateKey: { crv: "P-256", d: "mock-d", kty: "EC" },
@@ -722,6 +736,7 @@ describe("WalletIssuanceOrchestratorFlow.issuance()", () => {
       expect.objectContaining({
         batchSize: 3,
         credentialIdentifier: "token-credential-id",
+        useCredentialConfigurationId: false,
       }),
     );
     expect(saveCredentialToDisk).toHaveBeenCalledTimes(3);
@@ -820,7 +835,10 @@ describe("WalletIssuanceOrchestratorFlow.issuance()", () => {
       const tokenSuccess = makeStepSuccess({
         access_token: "mock-access-token",
         authorization_details: [
-          { credential_identifiers: ["token-credential-id", "other-id"] },
+          {
+            credential_configuration_id: "dc_sd_jwt_PersonIdentificationData",
+            credential_identifiers: ["token-credential-id", "other-id"],
+          },
         ],
         dPoPKey: {
           privateKey: { crv: "P-256", d: "mock-d", kty: "EC" },
