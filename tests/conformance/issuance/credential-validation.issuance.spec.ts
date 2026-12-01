@@ -3,6 +3,8 @@
 import { defineIssuanceTest } from "#/config/test-metadata";
 import { shiftClock } from "#/helpers";
 import {
+  assertCredentialErrorResponse,
+  DPOP_PROOF_REJECTED,
   signWithHS256,
   signWithPrivateKeyInHeader,
   signWithWrongKey,
@@ -257,7 +259,13 @@ testConfigs.forEach((testConfig) => {
         log.debug("  Request completed");
 
         log.debug("→ Validating issuer rejected the request...");
-        expect(result.success).toBe(false);
+        // 1.4.7 credential error table: "400 Bad Request [REQUIRED] invalid_proof"
+        expect(() =>
+          assertCredentialErrorResponse(result, {
+            error: "invalid_proof",
+            status: 400,
+          }),
+        ).not.toThrow();
 
         testSuccess = true;
       } finally {
@@ -294,7 +302,13 @@ testConfigs.forEach((testConfig) => {
         );
 
         log.debug("→ Validating issuer rejected the request...");
-        expect(result.success).toBe(false);
+        // 1.4.7 credential error table: "400 Bad Request [REQUIRED] invalid_proof"
+        expect(() =>
+          assertCredentialErrorResponse(result, {
+            error: "invalid_proof",
+            status: 400,
+          }),
+        ).not.toThrow();
 
         testSuccess = true;
       } finally {
@@ -321,7 +335,13 @@ testConfigs.forEach((testConfig) => {
         );
 
         log.debug("→ Validating issuer rejected the request...");
-        expect(result.success).toBe(false);
+        // 1.4.7 credential error table: "400 Bad Request [REQUIRED] invalid_proof"
+        expect(() =>
+          assertCredentialErrorResponse(result, {
+            error: "invalid_proof",
+            status: 400,
+          }),
+        ).not.toThrow();
 
         testSuccess = true;
       } finally {
@@ -1271,8 +1291,14 @@ testConfigs.forEach((testConfig) => {
         );
         log.debug("  Request completed");
 
-        log.debug("→ Validating issuer rejected the request...");
-        expect(result.success).toBe(false);
+        // The DPoP proof is not signed by the key the Access Token is bound
+        // to: 400 invalid_dpop_proof (1.4.7 error table) or 401 (RFC 9449).
+        log.debug(
+          "→ Validating issuer rejected the request with 400 invalid_dpop_proof or 401...",
+        );
+        expect(() =>
+          assertCredentialErrorResponse(result, DPOP_PROOF_REJECTED),
+        ).not.toThrow();
 
         testSuccess = true;
       } finally {
@@ -1326,7 +1352,7 @@ testConfigs.forEach((testConfig) => {
     test("CI_085: Credential Response HTTP Status Code | Credential endpoint returns correct HTTP status codes for each class of error", async () => {
       const log = baseLog.withTag("CI_085");
       const DESCRIPTION =
-        "Credential endpoint returned correct HTTP status codes for invalid token (401), missing DPoP (401), and invalid proof (400)";
+        "Credential endpoint returned correct HTTP status codes for invalid token (401), missing DPoP (400 invalid_dpop_proof or 401), and invalid proof (400)";
 
       log.start(
         "Conformance test: Verifying HTTP status codes in credential endpoint error responses",
@@ -1357,16 +1383,10 @@ testConfigs.forEach((testConfig) => {
         const missingDpopResult = await runCredentialStep(
           withNoDPoP(testConfig.credentialRequestStepClass),
         );
-        expect(missingDpopResult.success).toBe(false);
-        expect(
-          missingDpopResult.error,
-          "Error must carry the HTTP status code",
-        ).toBeInstanceOf(UnexpectedStatusCodeError);
-        expect(
-          (missingDpopResult.error as UnexpectedStatusCodeError).statusCode,
-          "Credential endpoint MUST return 401 when DPoP proof is empty/invalid (RFC 9449 §9.1)",
-        ).toBe(401);
-        log.debug("  ✓ Missing DPoP proof → 401");
+        expect(() =>
+          assertCredentialErrorResponse(missingDpopResult, DPOP_PROOF_REJECTED),
+        ).not.toThrow();
+        log.debug("  ✓ Missing DPoP proof → 400 invalid_dpop_proof or 401");
 
         log.debug(
           "→ [3/3] Sending credential request with nonce claim removed from proof JWT...",

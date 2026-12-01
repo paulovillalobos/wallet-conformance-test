@@ -4,7 +4,10 @@ import {
   JwtSignerJwk,
   SignJwtCallback,
 } from "@pagopa/io-wallet-oauth2";
-import { encodeToBase64Url } from "@pagopa/io-wallet-utils";
+import {
+  encodeToBase64Url,
+  UnexpectedStatusCodeError,
+} from "@pagopa/io-wallet-utils";
 import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { createHash, randomUUID } from "node:crypto";
 
@@ -18,8 +21,19 @@ import {
 import { KeyPairJwk } from "@/types";
 
 // ---------------------------------------------------------------------------
-// SignJwtCallback factories (credential proof manipulation)
+// Credential Endpoint error responses
 // ---------------------------------------------------------------------------
+
+/**
+ * An error answer the test accepts. `codeInHeader`: the status alone is
+ * enough when the body carries no error code, since RFC 6750 §3 puts it in
+ * WWW-Authenticate, which the step does not return.
+ */
+export interface ExpectedErrorResponse {
+  codeInHeader?: boolean;
+  error?: readonly string[] | string;
+  status: number;
+}
 
 /**
  * Loose override type accepted by `withKeyAttestationOverrides`.
@@ -37,6 +51,70 @@ export type KeyAttestationTestOverrides = Omit<
   keyStorage?: [string, ...string[]];
   userAuthentication?: [string, ...string[]];
 };
+
+/**
+ * A request bound to the wrong DPoP key. credential-issuance-endpoint.rst,
+ * Credential Endpoint errors: "400 Bad Request [REQUIRED] invalid_dpop_proof";
+ * RFC 9449 §7.1 and RFC 6750 §3 also allow 401 with WWW-Authenticate
+ * (invalid_dpop_proof or invalid_token).
+ */
+export const DPOP_PROOF_REJECTED: readonly ExpectedErrorResponse[] = [
+  { error: "invalid_dpop_proof", status: 400 },
+  {
+    codeInHeader: true,
+    error: ["invalid_dpop_proof", "invalid_token"],
+    status: 401,
+  },
+];
+
+/**
+ * Asserts that the Credential Endpoint refused a request with one of the
+ * expected HTTP statuses and OAuth error codes (1.4.7
+ * credential-issuance-endpoint.rst error table, e.g. 400 `invalid_proof`).
+ * A request that failed for another reason (network, another status,
+ * another error code) does not satisfy it.
+ *
+ * @param result - The credential step result
+ * @param expected - The accepted HTTP statuses and `error` values
+ */
+export function assertCredentialErrorResponse(
+  result: { error?: Error; success: boolean },
+  expected: ExpectedErrorResponse | readonly ExpectedErrorResponse[],
+): void {
+  const answers = Array.isArray(expected) ? expected : [expected];
+  const wanted = answers
+    .map(({ error, status }) => {
+      const codes = typeof error === "string" ? [error] : (error ?? []);
+      return `HTTP ${status}${codes.length > 0 ? ` ${codes.join("|")}` : ""}`;
+    })
+    .join(" or ");
+  if (result.success) {
+    throw new Error(`Issuer accepted the request; expected ${wanted}`);
+  }
+  if (!(result.error instanceof UnexpectedStatusCodeError)) {
+    throw new Error(
+      `Request failed without an HTTP error response (${result.error?.message ?? "unknown error"}); expected ${wanted}`,
+    );
+  }
+
+  const { reason, statusCode } = result.error;
+  const errorCode = readOAuthErrorCode(reason);
+  const matches = ({ codeInHeader, error, status }: ExpectedErrorResponse) => {
+    if (statusCode !== status) return false;
+    if (error === undefined) return true;
+    if (errorCode === undefined) return codeInHeader === true;
+    return (typeof error === "string" ? [error] : error).includes(errorCode);
+  };
+  if (!answers.some(matches)) {
+    throw new Error(
+      `Issuer answered HTTP ${statusCode} ${errorCode ?? "(no error code)"}; expected ${wanted}`,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SignJwtCallback factories (credential proof manipulation)
+// ---------------------------------------------------------------------------
 
 /**
  * Returns a SignJwtCallback that signs with HS256 (symmetric algorithm).
@@ -149,10 +227,6 @@ export function signWithWrongKey(): SignJwtCallback {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Step class factory helpers
-// ---------------------------------------------------------------------------
-
 /**
  * Returns a SignJwtCallback that overrides the `typ` header claim.
  * Used for CI_073 (wrong proof type declaration).
@@ -175,6 +249,10 @@ export function signWithWrongTyp(
     return { jwt, signerJwk: realPublicKey as Jwk };
   };
 }
+
+// ---------------------------------------------------------------------------
+// Step class factory helpers
+// ---------------------------------------------------------------------------
 
 /**
  * Wraps a credential request step to send a DPoP proof whose `alg` header
@@ -609,10 +687,6 @@ export function withWrongHtmDPoP(
   } as typeof CredentialRequestDefaultStep;
 }
 
-// ---------------------------------------------------------------------------
-// Internal helpers
-// ---------------------------------------------------------------------------
-
 /**
  * Wraps a credential request step to send a DPoP proof whose `htu` claim
  * does not match the credential endpoint URL.
@@ -653,6 +727,10 @@ export function withWrongHtuDPoP(
   } as typeof CredentialRequestDefaultStep;
 }
 
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
 /**
  * Wraps a credential request step to send a DPoP proof with `typ: "JWT"`
  * instead of the required `typ: "dpop+jwt"`.
@@ -690,10 +768,6 @@ export function withWrongTypDPoP(
   } as typeof CredentialRequestDefaultStep;
 }
 
-// ---------------------------------------------------------------------------
-// Key attestation override helpers (CI_034)
-// ---------------------------------------------------------------------------
-
 /**
  * Computes the `ath` claim value: base64url(SHA-256(accessToken)).
  * Used when constructing raw DPoP JWTs for negative tests.
@@ -702,6 +776,10 @@ function computeAth(accessToken: string): string {
   return createHash("sha256").update(accessToken).digest("base64url");
 }
 
+// ---------------------------------------------------------------------------
+// Key attestation override helpers (CI_034)
+// ---------------------------------------------------------------------------
+
 /**
  * Helper to import a KeyPairJwk for signing.
  */
@@ -709,4 +787,18 @@ async function importKeyPairJwk(
   key: KeyPairJwk,
 ): Promise<Awaited<ReturnType<typeof importJWK>>> {
   return importJWK(key as Parameters<typeof importJWK>[0], key.alg ?? "ES256");
+}
+
+function readOAuthErrorCode(reason: unknown): string | undefined {
+  let body = reason;
+  if (typeof body === "string") {
+    try {
+      body = JSON.parse(body);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!body || typeof body !== "object") return undefined;
+  const { error } = body as { error?: unknown };
+  return typeof error === "string" ? error : undefined;
 }
