@@ -3,6 +3,10 @@ import type { ItWalletCredentialVerifierMetadata } from "@pagopa/io-wallet-oid-f
 
 import { definePresentationTest } from "#/config/test-metadata";
 import { postToResponseUri } from "#/helpers";
+import {
+  encryptForRpSession,
+  readRpSessionEncryption,
+} from "#/helpers/rp-presentation";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import { Jwk } from "@pagopa/io-wallet-oauth2";
 import {
@@ -43,7 +47,7 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
   const baseLog = orchestrator.getLog();
 
   let verifierMetadata: ItWalletCredentialVerifierMetadata;
-  let verifierEncryptionKey: Jwk;
+  let validJarm: { encryptionJwk: Jwk; responseJwe: string };
   let walletAttestationResponse: AttestationResponse;
   let credentials: CredentialWithKey[];
   let validResponseUri: string;
@@ -74,16 +78,8 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
       );
     }
     validResponseUri = authResponse.responseUri;
-    validJarmJwe = authResponse.authorizationResponse.jarm.responseJwe;
-
-    const key = verifierMetadata.jwks.keys.find((k) => k.use === "enc");
-    if (!key) {
-      throw new Error(
-        "RP metadata does not contain an encryption key (use=enc) — " +
-          "cannot build JARM for this test suite. Check RP JWKS endpoint.",
-      );
-    }
-    verifierEncryptionKey = key;
+    validJarm = authResponse.authorizationResponse.jarm;
+    validJarmJwe = validJarm.responseJwe;
     ioWalletSdkConfig = new IoWalletSdkConfig({
       itWalletSpecsVersion: loadConfigWithHierarchy().wallet.wallet_version,
     });
@@ -109,38 +105,11 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
     });
   }
 
-  async function encryptResponsePayload(payload: unknown): Promise<string> {
-    const encryptJwe = getEncryptJweCallback();
-    const { jwe } = await encryptJwe(
-      {
-        alg: verifierMetadata.authorization_encrypted_response_alg || "ECDH-ES",
-        enc:
-          verifierMetadata.authorization_encrypted_response_enc ||
-          "A128CBC-HS256",
-        method: "jwk" as const,
-        publicJwk: verifierEncryptionKey,
-      },
-      JSON.stringify(payload),
-    );
-
-    return jwe;
-  }
-
-  async function encryptRawResponsePayload(payload: string): Promise<string> {
-    const encryptJwe = getEncryptJweCallback();
-    const { jwe } = await encryptJwe(
-      {
-        alg: verifierMetadata.authorization_encrypted_response_alg || "ECDH-ES",
-        enc:
-          verifierMetadata.authorization_encrypted_response_enc ||
-          "A128CBC-HS256",
-        method: "jwk" as const,
-        publicJwk: verifierEncryptionKey,
-      },
-      payload,
-    );
-
-    return jwe;
+  async function encryptResponsePayload(
+    jarm: { encryptionJwk: Jwk; responseJwe: string },
+    payload: unknown,
+  ): Promise<string> {
+    return encryptForRpSession(jarm, JSON.stringify(payload));
   }
 
   async function postTamperedKbJwtSignatureAuthorizationResponse(): Promise<Response> {
@@ -210,27 +179,20 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
       );
     }
 
-    const metadata = {
-      ...verifierMetadata,
-      authorization_encrypted_response_alg:
-        verifierMetadata.authorization_encrypted_response_alg || "ECDH-ES",
-      authorization_encrypted_response_enc:
-        verifierMetadata.authorization_encrypted_response_enc ||
-        "A128CBC-HS256",
-    };
+    const sessionEncryption = readRpSessionEncryption(
+      authResult.response.authorizationResponse.jarm,
+    );
 
     const tamperedAuthorizationResponse = await createAuthorizationResponse({
-      authorization_encrypted_response_alg:
-        metadata.authorization_encrypted_response_alg,
-      authorization_encrypted_response_enc:
-        metadata.authorization_encrypted_response_enc,
+      authorization_encrypted_response_alg: sessionEncryption.alg,
+      authorization_encrypted_response_enc: sessionEncryption.enc,
       callbacks: {
         ...partialCallbacks,
         encryptJwe: getEncryptJweCallback(),
       },
       config: ioWalletSdkConfig,
       requestObject,
-      rpJwks: { jwks: metadata.jwks },
+      rpJwks: { jwks: { keys: [sessionEncryption.jwk] } },
       vp_token: tamperedVpToken,
     } as CreateAuthorizationResponseVersionedOptions);
 
@@ -307,27 +269,20 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
       );
     }
 
-    const metadata = {
-      ...verifierMetadata,
-      authorization_encrypted_response_alg:
-        verifierMetadata.authorization_encrypted_response_alg || "ECDH-ES",
-      authorization_encrypted_response_enc:
-        verifierMetadata.authorization_encrypted_response_enc ||
-        "A128CBC-HS256",
-    };
+    const sessionEncryption = readRpSessionEncryption(
+      authResult.response.authorizationResponse.jarm,
+    );
 
     const tamperedAuthorizationResponse = await createAuthorizationResponse({
-      authorization_encrypted_response_alg:
-        metadata.authorization_encrypted_response_alg,
-      authorization_encrypted_response_enc:
-        metadata.authorization_encrypted_response_enc,
+      authorization_encrypted_response_alg: sessionEncryption.alg,
+      authorization_encrypted_response_enc: sessionEncryption.enc,
       callbacks: {
         ...partialCallbacks,
         encryptJwe: getEncryptJweCallback(),
       },
       config: ioWalletSdkConfig,
       requestObject,
-      rpJwks: { jwks: metadata.jwks },
+      rpJwks: { jwks: { keys: [sessionEncryption.jwk] } },
       vp_token: tamperedVpToken,
     } as CreateAuthorizationResponseVersionedOptions);
 
@@ -357,17 +312,8 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
         vp_token: { invalid_credential_id: 12345 },
       });
 
-      const encryptJwe = getEncryptJweCallback();
-      const { jwe: tamperedJwe } = await encryptJwe(
-        {
-          alg:
-            verifierMetadata.authorization_encrypted_response_alg || "ECDH-ES",
-          enc:
-            verifierMetadata.authorization_encrypted_response_enc ||
-            "A128CBC-HS256",
-          method: "jwk" as const,
-          publicJwk: verifierEncryptionKey,
-        },
+      const tamperedJwe = await encryptForRpSession(
+        validJarm,
         malformedPayload,
       );
 
@@ -408,17 +354,8 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
         },
       });
 
-      const encryptJwe = getEncryptJweCallback();
-      const { jwe: tamperedJwe } = await encryptJwe(
-        {
-          alg:
-            verifierMetadata.authorization_encrypted_response_alg || "ECDH-ES",
-          enc:
-            verifierMetadata.authorization_encrypted_response_enc ||
-            "A128CBC-HS256",
-          method: "jwk" as const,
-          publicJwk: verifierEncryptionKey,
-        },
+      const tamperedJwe = await encryptForRpSession(
+        validJarm,
         malformedPayload,
       );
 
@@ -468,17 +405,8 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
         padding: largePadding,
       });
 
-      const encryptJwe = getEncryptJweCallback();
-      const { jwe: oversizedJwe } = await encryptJwe(
-        {
-          alg:
-            verifierMetadata.authorization_encrypted_response_alg || "ECDH-ES",
-          enc:
-            verifierMetadata.authorization_encrypted_response_enc ||
-            "A128CBC-HS256",
-          method: "jwk" as const,
-          publicJwk: verifierEncryptionKey,
-        },
+      const oversizedJwe = await encryptForRpSession(
+        authResult.response.authorizationResponse.jarm,
         oversizedPayload,
       );
 
@@ -626,27 +554,20 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
         nonce: "deliberately-wrong-nonce-value-for-rpr-039",
       };
 
-      const metadata = {
-        ...verifierMetadata,
-        authorization_encrypted_response_alg:
-          verifierMetadata.authorization_encrypted_response_alg || "ECDH-ES",
-        authorization_encrypted_response_enc:
-          verifierMetadata.authorization_encrypted_response_enc ||
-          "A128CBC-HS256",
-      };
+      const sessionEncryption = readRpSessionEncryption(
+        authResult.response.authorizationResponse.jarm,
+      );
 
       const tamperedAuthorizationResponse = await createAuthorizationResponse({
-        authorization_encrypted_response_alg:
-          metadata.authorization_encrypted_response_alg,
-        authorization_encrypted_response_enc:
-          metadata.authorization_encrypted_response_enc,
+        authorization_encrypted_response_alg: sessionEncryption.alg,
+        authorization_encrypted_response_enc: sessionEncryption.enc,
         callbacks: {
           ...partialCallbacks,
           encryptJwe: getEncryptJweCallback(),
         },
         config: ioWalletSdkConfig,
         requestObject: tamperedRequestObject,
-        rpJwks: { jwks: metadata.jwks },
+        rpJwks: { jwks: { keys: [sessionEncryption.jwk] } },
         vp_token:
           authResult.response.authorizationResponse.authorizationResponsePayload
             .vp_token,
@@ -824,7 +745,10 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
       log.info(
         "→ Posting an encrypted response missing the required vp_token claim...",
       );
-      const invalidJwe = await encryptResponsePayload(invalidPayload);
+      const invalidJwe = await encryptResponsePayload(
+        authResult.response.authorizationResponse.jarm,
+        invalidPayload,
+      );
       const formBody = new URLSearchParams({ response: invalidJwe });
       const response = await postToResponseUri(
         authResult.response.responseUri,
@@ -880,6 +804,7 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
         "→ Posting an encrypted response with an unprocessable credential query result...",
       );
       const processingErrorJwe = await encryptResponsePayload(
+        authResult.response.authorizationResponse.jarm,
         payloadWithUnknownCredential,
       );
       const formBody = new URLSearchParams({ response: processingErrorJwe });
@@ -1020,19 +945,7 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
         unexpected_field: true,
       });
 
-      const encryptJwe = getEncryptJweCallback();
-      const { jwe: tamperedJwe } = await encryptJwe(
-        {
-          alg:
-            verifierMetadata.authorization_encrypted_response_alg || "ECDH-ES",
-          enc:
-            verifierMetadata.authorization_encrypted_response_enc ||
-            "A128CBC-HS256",
-          method: "jwk" as const,
-          publicJwk: verifierEncryptionKey,
-        },
-        invalidPayload,
-      );
+      const tamperedJwe = await encryptForRpSession(validJarm, invalidPayload);
 
       log.info("→ Posting JARM with invalid claims to response_uri...");
       const formBody = new URLSearchParams({ response: tamperedJwe });
@@ -1073,7 +986,8 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
       log.info(
         "→ Posting an encrypted response whose plaintext is not JSON...",
       );
-      const unparsableJwe = await encryptRawResponsePayload(
+      const unparsableJwe = await encryptForRpSession(
+        authResult.response.authorizationResponse.jarm,
         "{ this-is-not-valid-json",
       );
       const formBody = new URLSearchParams({ response: unparsableJwe });
@@ -1125,7 +1039,10 @@ describe(`[${testConfig.name}] Presentation Authorization Request Validation`, (
       };
 
       log.info("→ Posting an encrypted response with an expired exp claim...");
-      const expiredJwe = await encryptResponsePayload(expiredPayload);
+      const expiredJwe = await encryptResponsePayload(
+        authResult.response.authorizationResponse.jarm,
+        expiredPayload,
+      );
       const formBody = new URLSearchParams({ response: expiredJwe });
       const response = await postToResponseUri(
         authResult.response.responseUri,

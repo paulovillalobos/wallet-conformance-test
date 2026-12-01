@@ -1,4 +1,17 @@
-import { findRpEncryptionKey } from "#/helpers/rp-presentation";
+import type { Jwk } from "@pagopa/io-wallet-oauth2";
+
+import {
+  encryptForRpSession,
+  findRpEncryptionKey,
+  readRpSessionEncryption,
+} from "#/helpers/rp-presentation";
+import {
+  compactDecrypt,
+  CompactEncrypt,
+  decodeProtectedHeader,
+  exportJWK,
+  generateKeyPair,
+} from "jose";
 import { describe, expect, it } from "vitest";
 
 import type { AuthorizationRequestExecuteStepResponse } from "@/step/presentation/authorization-request-step";
@@ -78,5 +91,49 @@ describe("findRpEncryptionKey", () => {
     expect(() => findRpEncryptionKey("kid", [], noClientMetadata)).toThrow(
       EMPTY_LISTS_ERROR,
     );
+  });
+});
+
+describe("encryptForRpSession", () => {
+  async function buildSessionJarm(enc: string) {
+    const { privateKey, publicKey } = await generateKeyPair("ECDH-ES", {
+      crv: "P-256",
+      extractable: true,
+    });
+    const encryptionJwk = {
+      ...(await exportJWK(publicKey)),
+      kid: "request-specific-kid",
+      use: "enc",
+    } as Jwk;
+    const responseJwe = await new CompactEncrypt(
+      new TextEncoder().encode('{"state":"s"}'),
+    )
+      .setProtectedHeader({ alg: "ECDH-ES", enc, kid: encryptionJwk.kid })
+      .encrypt(publicKey);
+    return { jarm: { encryptionJwk, responseJwe }, privateKey };
+  }
+
+  it("encrypts with the session key and the alg/enc of the session response", async () => {
+    const { jarm, privateKey } = await buildSessionJarm("A256GCM");
+
+    const jwe = await encryptForRpSession(jarm, '{"vp_token":{}}');
+
+    expect(decodeProtectedHeader(jwe)).toMatchObject({
+      alg: "ECDH-ES",
+      enc: "A256GCM",
+      kid: "request-specific-kid",
+    });
+    const { plaintext } = await compactDecrypt(jwe, privateKey);
+    expect(new TextDecoder().decode(plaintext)).toBe('{"vp_token":{}}');
+  });
+
+  it("reads A128GCM from the session response instead of an A128CBC-HS256 fallback", async () => {
+    const { jarm } = await buildSessionJarm("A128GCM");
+
+    expect(readRpSessionEncryption(jarm)).toMatchObject({
+      alg: "ECDH-ES",
+      enc: "A128GCM",
+      jwk: jarm.encryptionJwk,
+    });
   });
 });

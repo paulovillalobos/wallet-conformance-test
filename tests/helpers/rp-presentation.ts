@@ -2,10 +2,12 @@ import type { Jwk } from "@pagopa/io-wallet-oauth2";
 
 import { decodeSdJwt } from "@sd-jwt/core";
 import { digest } from "@sd-jwt/crypto-nodejs";
+import { decodeProtectedHeader } from "jose";
 
 import type { AuthorizationRequestExecuteStepResponse } from "@/step/presentation/authorization-request-step";
 
 import { normalizeUriBasePath } from "@/logic";
+import { getEncryptJweCallback } from "@/logic/jwt";
 
 // Re-exported so specs keep a single import site for URI comparison helpers.
 export { normalizeUriBasePath };
@@ -51,6 +53,20 @@ export function assertVpTokenRecord(
   if (!vpToken || typeof vpToken !== "object" || Array.isArray(vpToken)) {
     throw new Error("vp_token must be an object keyed by DCQL credential id");
   }
+}
+
+// Encrypts a crafted response payload for an RP session as the wallet encrypted
+// that session's valid response (see readRpSessionEncryption).
+export async function encryptForRpSession(
+  jarm: { encryptionJwk: Jwk; responseJwe: string },
+  payload: string,
+): Promise<string> {
+  const { alg, enc, jwk } = readRpSessionEncryption(jarm);
+  const { jwe } = await getEncryptJweCallback()(
+    { alg, enc, method: "jwk", publicJwk: jwk },
+    payload,
+  );
+  return jwe;
 }
 
 // RPR-13 accepts the JARM encryption key either from the RP's federation JWKS or from an
@@ -210,6 +226,21 @@ export function readRequiredStringProperty(
   }
 
   return propertyValue;
+}
+
+// The RP key and JWE alg/enc the wallet used for a session's valid response:
+// the key may be a request-specific one in client_metadata.jwks (remote-flow.rst,
+// WP_092); enc is A128GCM or A256GCM, never read from verifier metadata.
+export function readRpSessionEncryption(jarm: {
+  encryptionJwk: Jwk;
+  responseJwe: string;
+}): { alg: string; enc: string; jwk: Jwk } {
+  const { alg, enc } = decodeProtectedHeader(jarm.responseJwe);
+  return {
+    alg: alg ?? "ECDH-ES",
+    enc: typeof enc === "string" ? enc : "A128GCM",
+    jwk: jarm.encryptionJwk,
+  };
 }
 
 export async function readSdJwtDisclosedClaimNames(
