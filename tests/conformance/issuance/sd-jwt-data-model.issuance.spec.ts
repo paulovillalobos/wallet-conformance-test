@@ -15,6 +15,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import z from "zod";
 
 import { fetchWithConfig } from "@/logic";
+import { findDisclosureDigestProblems } from "@/logic/sd-jwt";
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
 import {
   CredentialRequestResponse,
@@ -423,7 +424,6 @@ testConfigs.forEach((testConfig) => {
           const decoded = await instance.decode(credentialJwt);
           const payload = decoded.jwt?.payload as Record<string, unknown>;
           const sdAlg = (payload["_sd_alg"] as string | undefined) ?? "sha-256";
-          const sdDigests = (payload["_sd"] as string[] | undefined) ?? [];
 
           expect(
             decoded.disclosures,
@@ -434,19 +434,29 @@ testConfigs.forEach((testConfig) => {
             "Credential must have a non-empty disclosures list",
           ).toBeGreaterThan(0);
 
-          for (const disc of decoded.disclosures ?? []) {
-            const recomputed = await disc.digest({
-              alg: sdAlg,
-              hasher: digest,
-            });
-            log.debug(
-              `  Disclosure "${disc.key ?? "(array element)"}" recomputed digest: ${recomputed}`,
-            );
-            expect(
-              sdDigests,
-              `Digest for disclosure "${disc.key ?? "(array element)"}" must appear in _sd array`,
-            ).toContain(recomputed);
-          }
+          const disclosures = await Promise.all(
+            (decoded.disclosures ?? []).map(async (disc) => {
+              const recomputed = await disc.digest({
+                alg: sdAlg,
+                hasher: digest,
+              });
+              log.debug(
+                `  Disclosure "${disc.key ?? "(array element)"}" recomputed digest: ${recomputed}`,
+              );
+              return {
+                digest: recomputed,
+                encoded: disc.encode(),
+                value: disc.value,
+              };
+            }),
+          );
+
+          // SD-JWT draft-22 §7.1: each digest once, in the place that matches
+          // the disclosure's form (3 elements in _sd, 2 in an array element).
+          expect(
+            findDisclosureDigestProblems(payload, disclosures),
+            "Every disclosure digest must appear exactly once, where its form belongs",
+          ).toEqual([]);
         }
 
         testSuccess = true;
