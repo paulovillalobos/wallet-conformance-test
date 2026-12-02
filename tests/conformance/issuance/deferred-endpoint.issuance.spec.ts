@@ -2,12 +2,18 @@ import type { ImmediateCredentialResponse } from "@pagopa/io-wallet-oid4vci";
 
 import { defineIssuanceTest } from "#/config/test-metadata";
 import { assertDeferredIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
+import { notInWalletVersion } from "#/helpers/skip-notes";
+import {
+  deferredSkipNote,
+  deferredSuiteNotConfiguredReason,
+  probeOptionalIssuance,
+} from "#/helpers/suite-preconditions";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import {
   IoWalletSdkConfig,
   ItWalletSpecsVersion,
 } from "@pagopa/io-wallet-utils";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 
 import type {
   DeferredCredentialRequestResponse,
@@ -16,6 +22,7 @@ import type {
 
 import { loadConfigWithHierarchy } from "@/logic";
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
+import { skipWhen } from "@/report/check-notes";
 
 const testConfigs = await defineIssuanceTest("DeferredEndpointIssuance");
 
@@ -24,16 +31,34 @@ const isV1_0 = new IoWalletSdkConfig({
 }).isVersion(ItWalletSpecsVersion.V1_0);
 
 testConfigs.forEach((testConfig) => {
-  describe.skipIf(isV1_0)(
+  describe(
     `[${testConfig.name}] Deferred Endpoint Issuance`,
+    skipWhen(isV1_0, notInWalletVersion("V1_0", "Deferred Flow")),
     () => {
       const orchestrator = new WalletIssuanceOrchestratorFlow(testConfig);
       const baseLog = orchestrator.getLog();
+      // Decided before beforeAll runs: a run that sets no transaction id does
+      // not run this suite's flow, so its setup cannot fail (ERROR). Whether its
+      // checks are then NOT_CONFIGURED or NOT_APPLICABLE depends on whether the
+      // Issuer uses deferred issuance (see suite-preconditions.ts).
+      const notConfiguredReason = deferredSuiteNotConfiguredReason(
+        orchestrator.getConfig().issuance,
+      );
+      let suiteSkipNote: string | undefined;
 
       let deferredCredentialResponse: DeferredCredentialRequestResponse;
       let fetchMetadataResponse: FetchMetadataStepResponse;
 
       beforeAll(async () => {
+        if (notConfiguredReason) {
+          suiteSkipNote = deferredSkipNote(
+            notConfiguredReason,
+            await probeOptionalIssuance(orchestrator),
+          );
+          baseLog.info(`Suite not run: ${suiteSkipNote}`);
+          return;
+        }
+
         try {
           const result = await orchestrator.deferred();
           assertDeferredIssuanceFlowSuccess(result);
@@ -49,6 +74,10 @@ testConfigs.forEach((testConfig) => {
           // Give time for all logs to be flushed before starting tests
           await new Promise((resolve) => setTimeout(resolve, 1000));
         }
+      });
+
+      beforeEach(({ skip }) => {
+        if (suiteSkipNote) skip(suiteSkipNote);
       });
 
       useTestSummary(baseLog, testConfig.name);

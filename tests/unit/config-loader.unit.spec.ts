@@ -454,4 +454,23 @@ describe("loadConfigWithHierarchy – defaults", () => {
         .verify,
     ).toBe(false);
   });
+
+  it("refuses issuance.credential_offer = unsupported next to a credential_offer_uri", () => {
+    writeFileSync(
+      path.join(process.cwd(), "config.ini"),
+      "[issuance]\ncredential_offer = unsupported\n",
+    );
+
+    expect(
+      loadConfigWithHierarchy({}, DEFAULT_INI).issuance.credential_offer,
+    ).toBe("unsupported");
+    expect(() =>
+      loadConfigWithHierarchy(
+        { credentialOfferUri: "https://offer.example" },
+        DEFAULT_INI,
+      ),
+    ).toThrow(
+      /credential_offer = unsupported and issuance.credential_offer_uri/,
+    );
+  });
 });

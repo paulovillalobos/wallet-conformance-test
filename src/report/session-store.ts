@@ -35,11 +35,27 @@ interface SessionRow {
   status: "FAILED" | "INCOMPLETE" | "OPEN" | "PASSED";
 }
 
+/**
+ * Records that the run saw the target do something (e.g. "refresh_token");
+ * see readObservationCondition in src/report/check-notes.ts.
+ */
+export function addSessionObservation(
+  db: DatabaseSync,
+  sessionId: string,
+  name: string,
+): void {
+  db.prepare(
+    "INSERT OR IGNORE INTO observations (session_id, name) VALUES (?, ?)",
+  ).run(sessionId, name);
+}
+
+/** @returns The id of the stored check. */
 export function appendCheck(
   db: DatabaseSync,
   sessionId: string,
   check: ConformanceCheck,
-): void {
+): string {
+  const id = randomUUID();
   db.prepare(
     `
       INSERT INTO checks (
@@ -55,7 +71,7 @@ export function appendCheck(
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `,
   ).run(
-    randomUUID(),
+    id,
     sessionId,
     check.requirementId,
     check.description,
@@ -64,6 +80,7 @@ export function appendCheck(
     check.timestamp,
     check.errorMessage ?? null,
   );
+  return id;
 }
 
 export function closeSession(
@@ -195,6 +212,17 @@ export function getSession(
   };
 }
 
+export function getSessionObservations(
+  db: DatabaseSync,
+  sessionId: string,
+): string[] {
+  return (
+    db
+      .prepare("SELECT name FROM observations WHERE session_id = ?")
+      .all(sessionId) as { name: string }[]
+  ).map((row) => row.name);
+}
+
 export function listSessions(db: DatabaseSync): SessionSummary[] {
   const rows = db
     .prepare(
@@ -226,6 +254,17 @@ export function listSessions(db: DatabaseSync): SessionSummary[] {
     startedAt: row.started_at,
     status: row.status,
   }));
+}
+
+export function updateCheckResult(
+  db: DatabaseSync,
+  checkId: string,
+  result: ConformanceCheck["result"],
+  errorMessage: string,
+): void {
+  db.prepare(
+    "UPDATE checks SET result = ?, error_message = ? WHERE id = ?",
+  ).run(result, errorMessage, checkId);
 }
 
 export function updateSessionEntityName(

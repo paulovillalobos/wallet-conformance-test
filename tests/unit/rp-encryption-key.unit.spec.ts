@@ -21,6 +21,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AuthorizationRequestExecuteStepResponse } from "@/step/presentation/authorization-request-step";
 
+import { isNotConfiguredNote } from "@/report/check-notes";
+
 const buildJwk = (kid: string, x: string) => ({
   crv: "P-256",
   kid,
@@ -228,8 +230,14 @@ describe("createRpSessionSource", () => {
     expect(result).not.toHaveProperty("session");
     expect(result).toHaveProperty(
       "skipReason",
-      expect.stringContaining("already used (same nonce and state)"),
+      expect.stringContaining(
+        "già usata da un test precedente (stessi nonce e state)",
+      ),
     );
+    // A required test the static URL configuration disabled: NOT_CONFIGURED.
+    expect(
+      isNotConfiguredNote((result as { skipReason: string }).skipReason),
+    ).toBe(true);
   });
 
   it("gives a static authorize_request_url session to the test when it is new", async () => {
@@ -373,9 +381,9 @@ describe("checkQrCodeBaseUrl (RPR-03)", () => {
     });
 
     expect(result.notRun).toHaveLength(2);
-    expect(result.notRun[0]).toContain("no request_uris");
+    expect(result.notRun[0]).toContain("non hanno request_uris");
     expect(result.notRun[1]).toContain("x509_hash");
-    expect(result.skipReason).toContain("RPR-03 not verified");
+    expect(result.skipReason).toContain("RPR-03 non verificato");
   });
 
   it("runs when one of the two comparisons can run", () => {
@@ -392,7 +400,9 @@ describe("checkQrCodeBaseUrl (RPR-03)", () => {
     });
 
     expect(result.notRun).toEqual([
-      expect.stringContaining("1 metadata request_uris entries are not URLs"),
+      expect.stringContaining(
+        "1 voce di request_uris nei metadati non è un URL ed è stata ignorata",
+      ),
     ]);
     expect(result.skipReason).toBeUndefined();
   });
@@ -404,6 +414,6 @@ describe("checkQrCodeBaseUrl (RPR-03)", () => {
       requestUris: ["::"],
     });
 
-    expect(result.skipReason).toContain("no request_uris that are URLs");
+    expect(result.skipReason).toContain("non hanno request_uris che siano URL");
   });
 });

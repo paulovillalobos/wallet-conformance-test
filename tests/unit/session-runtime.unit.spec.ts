@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveEntityNameFromEntityConfiguration } from "@/report/session-runtime";
+import {
+  issuanceObservations,
+  resolveEntityNameFromEntityConfiguration,
+} from "@/report/session-runtime";
 
 describe("resolveEntityNameFromEntityConfiguration", () => {
   it("prefers the credential issuer display name for issuance", () => {
@@ -41,5 +44,22 @@ describe("resolveEntityNameFromEntityConfiguration", () => {
     expect(
       resolveEntityNameFromEntityConfiguration("issuance", null),
     ).toBeUndefined();
+  });
+});
+
+describe("issuanceObservations", () => {
+  it("reads a refresh token and a transaction_id", () => {
+    expect(
+      issuanceObservations({ tokenResponse: { refresh_token: "r-1" } }),
+    ).toEqual(["refresh_token"]);
+    expect(
+      issuanceObservations({ credentialResponse: { transaction_id: "t-1" } }),
+    ).toEqual(["transaction_id"]);
+    expect(
+      issuanceObservations({
+        credentialResponse: { credentials: [] },
+        tokenResponse: { access_token: "a" },
+      }),
+    ).toEqual([]);
   });
 });

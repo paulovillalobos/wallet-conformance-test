@@ -48,6 +48,7 @@ import {
   signJwtCallback,
 } from "@/logic";
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
+import { notApplicable } from "@/report/check-notes";
 import { FetchMetadataStepResponse } from "@/step/issuance";
 import {
   CredentialRequestDefaultStep,
@@ -209,7 +210,9 @@ testConfigs.forEach((testConfig) => {
             "CI_034 skipped: Wallet Key Attestation is only used for v1.3+ credential requests",
           );
           skip(
-            "Wallet Key Attestation is only used for v1.3+ credential requests",
+            notApplicable(
+              "la Wallet Key Attestation è usata nelle Credential Request a partire da IT-Wallet 1.3",
+            ),
           );
           return;
         }
@@ -377,15 +380,25 @@ testConfigs.forEach((testConfig) => {
           entityStatementClaims?.metadata?.openid_credential_issuer
             ?.batch_credential_issuance;
 
-        if (
-          ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) ||
-          !batchConfig
-        ) {
+        if (ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0)) {
           log.debug(
-            "→ CI_072 skipped: issuer does not advertise batch_credential_issuance in metadata or wallet config is v1.0 (batch requires => v1.3)",
+            "→ CI_072 skipped: wallet config is v1.0 (batch requires => v1.3)",
           );
           skip(
-            "issuer does not advertise batch_credential_issuance in metadata or wallet config is v1.0 (batch requires => v1.3)",
+            notApplicable(
+              "IT-Wallet 1.0 non prevede l'emissione batch (introdotta in 1.3)",
+            ),
+          );
+          return;
+        }
+        if (!batchConfig) {
+          log.debug(
+            "→ CI_072 skipped: issuer does not advertise batch_credential_issuance in metadata",
+          );
+          skip(
+            notApplicable(
+              "il Credential Issuer non pubblica batch_credential_issuance nei metadati: l'emissione batch è opzionale",
+            ),
           );
           return;
         }

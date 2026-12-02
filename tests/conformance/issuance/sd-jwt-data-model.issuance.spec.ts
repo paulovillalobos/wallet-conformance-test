@@ -24,10 +24,17 @@ import z from "zod";
 import { fetchWithConfig } from "@/logic";
 import { findDisclosureDigestProblems } from "@/logic/sd-jwt";
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
+import { notApplicable } from "@/report/check-notes";
 import {
   CredentialRequestResponse,
   getCredentialResponseCredentials,
 } from "@/step/issuance";
+
+// IT-Wallet 1.4.7 credential-data-model.rst: SD-JWT VC Digital Credentials
+// "MAY be provided along with a Type Metadata Document".
+const typeMetadataNotProvided = notApplicable(
+  "il .well-known/type-metadata risponde 404: il Type Metadata Document è OPZIONALE (MAY) in IT-Wallet 1.4.7 e il Credential Issuer non lo fornisce",
+);
 
 // ---------------------------------------------------------------------------
 // Module-level test registration
@@ -233,6 +240,10 @@ testConfigs.forEach((testConfig) => {
           log.debug(`  Fetching type metadata from: ${metadataUrl}`);
 
           const response = await fetcher(metadataUrl);
+          if (response.status === 404) {
+            skip(typeMetadataNotProvided);
+            return;
+          }
           expect(
             response.status,
             "Type metadata endpoint must return HTTP 200",
@@ -806,7 +817,9 @@ testConfigs.forEach((testConfig) => {
         if (checkedCredentials === 0) {
           log.debug("→ CI_128 skipped: Pattern B not used in any credential");
           skip(
-            "Pattern B (array element placeholders) not used in any SD-JWT VC credential",
+            notApplicable(
+              "nessuna credenziale SD-JWT VC usa il Pattern B (segnaposto negli elementi di array)",
+            ),
           );
           return;
         }
@@ -889,7 +902,11 @@ testConfigs.forEach((testConfig) => {
           log.debug(
             "→ CI_129 skipped: no array disclosures found in any credential",
           );
-          skip("no array disclosures found in any SD-JWT VC credential");
+          skip(
+            notApplicable(
+              "nessuna credenziale SD-JWT VC contiene disclosure di elementi di array",
+            ),
+          );
           return;
         }
 
@@ -1121,7 +1138,11 @@ testConfigs.forEach((testConfig) => {
           log.debug(
             "→ CI_133 skipped: status_list only exists in V1.3+ (V1.0 uses status_assertion)",
           );
-          skip("status_list only exists in V1.3+ (V1.0 uses status_assertion)");
+          skip(
+            notApplicable(
+              "status_list esiste a partire da IT-Wallet 1.3 (la 1.0 usa status_assertion)",
+            ),
+          );
           return;
         }
 
@@ -1211,11 +1232,11 @@ testConfigs.forEach((testConfig) => {
             );
           }
 
-          if (response.status === 404 || response.status === 400) {
+          if (response.status === 404) {
             log.debug(
-              `→ CI_134 skipped: endpoint returned ${response.status} (endpoint is optional)`,
+              "→ CI_134 skipped: endpoint returned 404 (Type Metadata is optional)",
             );
-            skip(`endpoint returned ${response.status} (endpoint is optional)`);
+            skip(typeMetadataNotProvided);
             return;
           }
 
@@ -1272,13 +1293,25 @@ testConfigs.forEach((testConfig) => {
               "→ CI_134a skipped: vct is already all-uppercase — case-sensitivity test is not meaningful",
             );
             skip(
-              "vct is already all-uppercase — case-sensitivity test is not meaningful",
+              notApplicable(
+                "il vct è già tutto maiuscolo: la verifica della corrispondenza sensibile alle maiuscole non è significativa",
+              ),
             );
             return;
           }
 
           log.debug(`  Original vct:  ${vct}`);
           log.debug(`  Uppercase vct: ${upperVct}`);
+
+          // A 404 for the uppercased vct proves nothing when the Issuer
+          // provides no Type Metadata at all.
+          const originalResponse = await fetcher(
+            `${credentialIssuer}/.well-known/type-metadata?vct=${encodeURIComponent(vct)}`,
+          );
+          if (originalResponse.status === 404) {
+            skip(typeMetadataNotProvided);
+            return;
+          }
 
           const metadataUrl = `${credentialIssuer}/.well-known/type-metadata?vct=${encodeURIComponent(upperVct)}`;
 
@@ -1290,7 +1323,7 @@ testConfigs.forEach((testConfig) => {
               `→ CI_134a skipped: network error — ${e instanceof Error ? e.message : String(e)}`,
             );
             skip(
-              `network error — ${e instanceof Error ? e.message : String(e)}`,
+              `non raggiunto: errore di rete verso ${metadataUrl}: ${e instanceof Error ? e.message : String(e)}`,
             );
             return;
           }
@@ -1375,18 +1408,24 @@ testConfigs.forEach((testConfig) => {
               `→ CI_135 skipped: network error — ${e instanceof Error ? e.message : String(e)}`,
             );
             skip(
-              `network error — ${e instanceof Error ? e.message : String(e)}`,
+              `non raggiunto: errore di rete verso ${metadataUrl}: ${e instanceof Error ? e.message : String(e)}`,
             );
             return;
           }
 
-          if (response.status !== 200) {
+          if (response.status === 404) {
             log.debug(
-              `→ CI_135 skipped: endpoint returned ${response.status} (endpoint is optional)`,
+              "→ CI_135 skipped: endpoint returned 404 (Type Metadata is optional)",
             );
-            skip(`endpoint returned ${response.status} (endpoint is optional)`);
+            skip(typeMetadataNotProvided);
             return;
           }
+          // Only 404 says the Issuer does not provide the document; any
+          // other error status fails.
+          expect(
+            response.status,
+            "Type metadata endpoint must return HTTP 200",
+          ).toBe(200);
 
           const body = (await response.json()) as unknown;
           log.debug(`  Validating type metadata schema for vct: ${vct}`);

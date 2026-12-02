@@ -1,0 +1,73 @@
+import { notApplicable, notConfigured, skipWhen } from "@/report/check-notes";
+
+// Skip notes shared by the conformance suites (src/report/check-notes.ts).
+
+export const trustAnchorNotVerified = notConfigured(
+  "trust_anchor.verify = false: per valutarlo impostare trust_anchor.verify = true (--trust-anchor-verify true, CONFIG_TRUST_ANCHOR_VERIFY) con il Trust Anchor della soluzione sotto verifica in trust.federation_trust_anchors",
+);
+
+export const skippedInCi = notConfigured(
+  "saltato perché la variabile d'ambiente CI è true: per valutarlo eseguire senza CI=true",
+);
+
+// Credential Issuers "MAY support" the Third-Party Initiated Flow
+// (credential-issuance-low-level.rst), but the Issuer metadata does not say
+// whether one does: without an offer to test, or the operator's statement
+// that the Issuer has none, the checks stay blocking.
+export const credentialOfferNotConfigured = notConfigured(
+  "nessun Credential Offer configurato: il Third-Party Initiated Flow è OPZIONALE (MAY) in IT-Wallet 1.4.7, ma i metadati del Credential Issuer non dicono se lo supporta; per valutarlo impostare issuance.credential_offer_uri (--credential-offer-uri, CONFIG_CREDENTIAL_OFFER_URI) con un Credential Offer del Credential Issuer, oppure issuance.credential_offer = unsupported se il Credential Issuer non ne emette",
+);
+
+export const credentialOfferUnsupported = notApplicable(
+  "l'operatore dichiara che il Credential Issuer non emette Credential Offer (issuance.credential_offer = unsupported): il Third-Party Initiated Flow è OPZIONALE (MAY) in IT-Wallet 1.4.7",
+);
+
+/**
+ * Skips the Credential Offer checks (CI_010, CI_012, CI_013) unless an offer
+ * is configured: NOT_APPLICABLE when the operator states that the Issuer has
+ * none, NOT_CONFIGURED otherwise.
+ */
+export function credentialOfferSkip(issuance: {
+  credential_offer?: string;
+  credential_offer_uri?: string;
+}): ReturnType<typeof skipWhen> {
+  if (issuance.credential_offer_uri) return skipWhen(false, "");
+  return skipWhen(
+    true,
+    issuance.credential_offer === "unsupported"
+      ? credentialOfferUnsupported
+      : credentialOfferNotConfigured,
+  );
+}
+
+/**
+ * A requirement IT-Wallet sets for one kind of credential only.
+ *
+ * @param configurationId - The credential configuration under test
+ * @param declaredType - The vct or doctype it declares, if any
+ * @param scope - The credentials the requirement applies to
+ */
+export function notForCredential(
+  configurationId: string,
+  declaredType: string | undefined,
+  scope: string,
+): string {
+  return notApplicable(
+    `requisito ${scope}: la configurazione ${configurationId} sotto verifica dichiara il tipo ${declaredType ?? "(nessun vct o doctype)"}`,
+  );
+}
+
+/**
+ * A requirement the wallet version under test does not define.
+ *
+ * @param version - The configured wallet_version, e.g. "V1_0"
+ * @param requirement - What the version lacks
+ */
+export function notInWalletVersion(
+  version: string,
+  requirement: string,
+): string {
+  return notApplicable(
+    `${requirement}: non previsto da IT-Wallet ${version.replace("V", "").replace("_", ".")}`,
+  );
+}

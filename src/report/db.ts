@@ -60,6 +60,12 @@ function initSchema(db: DatabaseSync): void {
       timestamp      TEXT NOT NULL,
       error_message  TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS observations (
+      session_id TEXT NOT NULL REFERENCES sessions(id),
+      name       TEXT NOT NULL,
+      PRIMARY KEY (session_id, name)
+    );
   `);
   addMissingSessionColumns(db, { selection: "TEXT" });
 }

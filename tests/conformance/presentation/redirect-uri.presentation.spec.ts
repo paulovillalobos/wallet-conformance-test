@@ -20,6 +20,7 @@ import {
 } from "@/logic";
 import { getAuthorizeRequestUrl } from "@/logic/authorization-request-url";
 import { WalletPresentationOrchestratorFlow } from "@/orchestrator/wallet-presentation-orchestrator-flow";
+import { notConfigured } from "@/report/check-notes";
 import {
   AuthorizationRequestDefaultStep,
   type AuthorizationRequestExecuteStepResponse,
@@ -33,10 +34,10 @@ import { assertStepSuccess } from "@/step/step-flow";
 const testConfig = await definePresentationTest("RedirectUriValidation");
 
 const SKIPPING_CROSS_DEVICE_MSG =
-  "Skipping because the presentation session under test is a Cross Device Flow: the Relying Party MUST return redirect_uri only in the Same Device Flow. Set presentation.flow_type = same-device (or --presentation-flow-type same-device) to assert this requirement";
+  "la sessione di presentazione sotto verifica è un Cross Device Flow e il Relying Party restituisce redirect_uri solo nel Same Device Flow: per valutarlo eseguire con presentation.flow_type = same-device (--presentation-flow-type same-device)";
 
 const SAME_DEVICE_TEST_MSG =
-  "Skipping because the presentation session under test is a Cross Device Flow: RPR-59 is a Same Device Flow test (IT-Wallet 1.4.7 test plan). Set presentation.flow_type = same-device (or --presentation-flow-type same-device) to assert this requirement";
+  "la sessione di presentazione sotto verifica è un Cross Device Flow e RPR-59 è un test del Same Device Flow (piano di test IT-Wallet 1.4.7): per valutarlo eseguire con presentation.flow_type = same-device (--presentation-flow-type same-device)";
 
 describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () => {
   const orchestrator = new WalletPresentationOrchestratorFlow(testConfig);
@@ -121,7 +122,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   ): void {
     if (config.presentation.flow_type !== "same-device") {
       log.warn(reason);
-      skip(reason);
+      skip(notConfigured(reason));
     }
   }
 

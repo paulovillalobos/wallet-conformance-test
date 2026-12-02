@@ -5,9 +5,19 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { notApplicable, notConfigured, skipWhen } from "@/report/check-notes";
+import {
+  notApplicable,
+  notApplicableUnlessObserved,
+  notConfigured,
+  skipWhen,
+} from "@/report/check-notes";
 import { ConformanceReporter } from "@/report/reporter";
-import { getLatestSessionId, getSession } from "@/report/session-store";
+import {
+  addSessionObservation,
+  getLatestOpenSessionId,
+  getLatestSessionId,
+  getSession,
+} from "@/report/session-store";
 
 const state = vi.hoisted(() => ({
   db: undefined as DatabaseSync | undefined,
@@ -251,7 +261,7 @@ describe("ConformanceReporter: verdict of each check", () => {
       "NOT_APPLICABLE",
     ]);
     expect(session?.checks[1]?.errorMessage).toBe(
-      "not configured: set trust_anchor.verify = true",
+      "set trust_anchor.verify = true",
     );
     expect(session?.selection).toBeUndefined();
     expect(session?.status).toBe("INCOMPLETE");
@@ -689,5 +699,59 @@ describe("ConformanceReporter: suites changed by the configuration", () => {
 
     expect(session?.selection).toBeUndefined();
     expect(session?.status).toBe("PASSED");
+  });
+});
+
+describe("ConformanceReporter: optional features seen elsewhere in the run", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function runWithObservations(observations: string[]) {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const reporter = new ConformanceReporter("issuance");
+    await reporter.onTestRunStart();
+    const db = state.db as DatabaseSync;
+    const sessionId = getLatestOpenSessionId(db, "issuance") as string;
+    for (const name of observations) {
+      addSessionObservation(db, sessionId, name);
+    }
+    reporter.onTestCaseResult(
+      testCase({ name: "CI_001: ok", result: { state: "passed" } }),
+    );
+    reporter.onTestCaseResult(
+      testCase({
+        name: "CI_088: refresh token",
+        result: {
+          note: notApplicableUnlessObserved(
+            "refresh_token",
+            "no refresh token in the probe issuance",
+          ),
+          state: "skipped",
+        },
+      }),
+    );
+    reporter.onTestRunEnd([], [], "passed");
+    return getSession(db, sessionId);
+  }
+
+  it("keeps a suite's not applicable checks when no suite saw the feature", async () => {
+    const session = await runWithObservations([]);
+
+    expect(session?.checks[1]?.result).toBe("NOT_APPLICABLE");
+    expect(session?.checks[1]?.errorMessage).toBe(
+      "no refresh token in the probe issuance",
+    );
+    expect(session?.status).toBe("PASSED");
+  });
+
+  it("makes them NOT_CONFIGURED when another suite saw the Issuer issue a refresh token", async () => {
+    const session = await runWithObservations(["refresh_token"]);
+
+    expect(session?.checks[1]?.result).toBe("NOT_CONFIGURED");
+    expect(session?.checks[1]?.errorMessage).toContain(
+      "issuance.notification_id_reissuance",
+    );
+    expect(session?.status).toBe("INCOMPLETE");
   });
 });

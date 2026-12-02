@@ -9,7 +9,20 @@ import {
   notificationEndpointProblem,
 } from "#/helpers/data-model-helpers";
 import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
+import {
+  issuedCredentialTypes,
+  resolveCredentialType,
+} from "#/helpers/pid-helpers";
 import { fetchTrustedSubordinateStatement } from "#/helpers/shared-helpers";
+import {
+  credentialOfferNotConfigured,
+  credentialOfferSkip,
+  notForCredential,
+  notInWalletVersion,
+  skippedInCi,
+  trustAnchorNotVerified,
+} from "#/helpers/skip-notes";
+import { notificationSkipNote } from "#/helpers/suite-preconditions";
 import { decodeJwtOrThrow } from "#/helpers/token-validation-helpers";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import { JwkSet } from "@pagopa/io-wallet-oauth2";
@@ -32,11 +45,13 @@ import { parseCredential } from "@/functions";
 import { createVerifyJwtCallback, fetchWithConfig, parseMdoc } from "@/logic";
 import { validateDcqlQuery } from "@/logic/dcql";
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
+import { notConfigured, skipWhen } from "@/report/check-notes";
 import {
   AuthorizeStepResponse,
   CredentialRequestResponse,
   FetchMetadataStepResponse,
   getCredentialResponseCredentials,
+  getCredentialResponseNotificationId,
   getCredentialResponseTransactionId,
   NonceRequestResponse,
   NotificationRequestResponse,
@@ -67,6 +82,31 @@ testConfigs.forEach((testConfig) => {
     });
     const shouldSkipTrustAnchorVerification =
       orchestrator.getConfig().trust_anchor.verify === false;
+    const deferredCredentialNote = (transactionId: string) =>
+      `non raggiunto: il Credential Issuer ha risposto con un transaction_id (${transactionId}, emissione differita), quindi la Credential Response non contiene la credenziale da verificare`;
+    const notificationNote = () =>
+      notificationSkipNote({
+        notificationId: getCredentialResponseNotificationId(
+          credentialResponse.response,
+        ),
+        saveCredential: orchestrator.getConfig().issuance.save_credential,
+        transactionId: getCredentialResponseTransactionId(
+          credentialResponse.response,
+        ),
+      });
+    const credentialType = () =>
+      resolveCredentialType(
+        testConfig.credentialConfigurationId,
+        fetchMetadataResponse.response?.entityStatementClaims?.metadata
+          ?.openid_credential_issuer?.credential_configurations_supported?.[
+          testConfig.credentialConfigurationId
+        ],
+        issuedCredentialTypes(
+          getCredentialResponseCredentials(credentialResponse.response).map(
+            (c) => c.credential,
+          ),
+        ),
+      );
 
     beforeAll(async () => {
       try {
@@ -147,7 +187,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_003: Fetch Metadata | The Entity Configuration is cryptographically signed",
-      { skip: shouldSkipTrustAnchorVerification },
+      skipWhen(shouldSkipTrustAnchorVerification, trustAnchorNotVerified),
       async () => {
         const log = baseLog.withTag("CI_003");
         const DESCRIPTION = "Entity Configuration is cryptographically signed";
@@ -192,7 +232,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_004: Fetch Metadata | Public Key inclusion in Entity Configuration and Subordinate Statement",
-      { skip: shouldSkipTrustAnchorVerification },
+      skipWhen(shouldSkipTrustAnchorVerification, trustAnchorNotVerified),
       async ({ skip }) => {
         const log = baseLog.withTag("CI_004");
         const DESCRIPTION =
@@ -224,7 +264,7 @@ testConfigs.forEach((testConfig) => {
             config.trust.federation_trust_anchors;
           if (!firstAnchor) {
             const reason =
-              "trust_anchor.verify is true but trust.federation_trust_anchors is empty: the Trust Chain cannot be validated";
+              "limite della configurazione: trust_anchor.verify è true ma trust.federation_trust_anchors è vuoto, quindi la Trust Chain non può essere validata; impostare il Trust Anchor della soluzione sotto verifica in trust.federation_trust_anchors";
             log.warn(reason);
             skip(reason);
             return;
@@ -270,11 +310,11 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_005: Fetch Metadata | Entity Configuration's Trust Marks",
-      {
-        skip:
-          orchestrator.getConfig().wallet.wallet_version ===
+      skipWhen(
+        orchestrator.getConfig().wallet.wallet_version ===
           ItWalletSpecsVersion.V1_0,
-      },
+        notInWalletVersion("V1_0", "Trust Mark nella Entity Configuration"),
+      ),
       async () => {
         const log = baseLog.withTag("CI_005");
         const DESCRIPTION =
@@ -345,7 +385,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_008: Fetch Metadata | Credential Issuer metadata",
-      { skip: process.env.CI === "true" },
+      skipWhen(process.env.CI === "true", skippedInCi),
       async () => {
         const log = baseLog.withTag("CI_008");
         const DESCRIPTION =
@@ -415,50 +455,58 @@ testConfigs.forEach((testConfig) => {
       },
     );
 
-    test(
-      "CI_009: Fetch Metadata | Inclusion of openid_credential_verifier Metadata in User Authentication via Wallet",
-      {
-        skip:
-          testConfig.credentialConfigurationId === "dc_sd_jwt_pid" ||
-          testConfig.credentialConfigurationId === "dc_sd_jwt_eid",
-      },
-      async () => {
-        const log = baseLog.withTag("CI_009");
-        const DESCRIPTION = "openid_credential_verifier metadata is present";
-
-        log.start(
-          "Conformance test: Verifying openid_credential_verifier metadata presence",
+    test("CI_009: Fetch Metadata | Inclusion of openid_credential_verifier Metadata in User Authentication via Wallet", async ({
+      skip,
+    }) => {
+      const { kind, problems, types } = credentialType();
+      if (kind !== "other") {
+        skip(
+          notForCredential(
+            testConfig.credentialConfigurationId,
+            types.join(", ") || undefined,
+            "dei (Q)EAA Provider che autenticano l'utente con il Wallet, non del PID o dell'IT-Wallet ID",
+          ),
         );
+      }
+      const log = baseLog.withTag("CI_009");
+      const DESCRIPTION = "openid_credential_verifier metadata is present";
 
-        let testSuccess = false;
-        try {
-          const entityClaims =
-            fetchMetadataResponse.response?.entityStatementClaims;
+      log.start(
+        "Conformance test: Verifying openid_credential_verifier metadata presence",
+      );
 
-          const result = z
-            .object({
-              metadata: z.any(),
-            })
-            .loose()
-            .refine(
-              (data) =>
-                data.metadata !== undefined &&
-                data.metadata?.openid_credential_verifier !== undefined,
-              { message: "metadata or openid_credential_verifier is missing" },
-            )
-            .safeParse(entityClaims);
+      let testSuccess = false;
+      try {
+        expect(
+          problems,
+          "The credential type decides which checks apply",
+        ).toEqual([]);
+        const entityClaims =
+          fetchMetadataResponse.response?.entityStatementClaims;
 
-          expect(
-            result.success,
-            `Error validating schema: ${result.success ? "" : result.error.message}`,
-          ).toBe(true);
+        const result = z
+          .object({
+            metadata: z.any(),
+          })
+          .loose()
+          .refine(
+            (data) =>
+              data.metadata !== undefined &&
+              data.metadata?.openid_credential_verifier !== undefined,
+            { message: "metadata or openid_credential_verifier is missing" },
+          )
+          .safeParse(entityClaims);
 
-          testSuccess = true;
-        } finally {
-          log.testCompleted(DESCRIPTION, testSuccess);
-        }
-      },
-    );
+        expect(
+          result.success,
+          `Error validating schema: ${result.success ? "" : result.error.message}`,
+        ).toBe(true);
+
+        testSuccess = true;
+      } finally {
+        log.testCompleted(DESCRIPTION, testSuccess);
+      }
+    });
 
     // ============================================================================
     // CREDENTIAL OFFER TESTS
@@ -466,9 +514,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_010: Issuance | Credential Offer URI Structure",
-      {
-        skip: !orchestrator.getConfig().issuance.credential_offer_uri,
-      },
+      credentialOfferSkip(orchestrator.getConfig().issuance),
       async ({ skip }) => {
         const log = baseLog.withTag("CI_010");
         const DESCRIPTION = "Credential Offer URI has correct structure";
@@ -480,18 +526,17 @@ testConfigs.forEach((testConfig) => {
           const credentialOffer =
             orchestrator.getConfig().issuance.credential_offer_uri;
           if (!credentialOffer) {
-            log.warn("  Credential Offer URI missing in config, skipping test");
-            skip();
+            skip(credentialOfferNotConfigured);
             return;
           }
 
           try {
-            const jsonOffer = JSON.parse(credentialOffer);
-
-            log.warn(
-              `  Credential Offer can be parsed as JSON, skipping test; ${jsonOffer}`,
+            JSON.parse(credentialOffer);
+            skip(
+              notConfigured(
+                "issuance.credential_offer_uri contiene un Credential Offer in JSON e non un URI: per valutare la struttura dell'URI impostare l'URI del Credential Offer",
+              ),
             );
-            skip();
             return;
           } catch {
             log.info(
@@ -539,9 +584,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_012: Issuance | Credential Offer Mandatory Parameters",
-      {
-        skip: !orchestrator.getConfig().issuance.credential_offer_uri,
-      },
+      credentialOfferSkip(orchestrator.getConfig().issuance),
       async ({ skip }) => {
         const log = baseLog.withTag("CI_012");
         const DESCRIPTION = "Credential Offer contains mandatory parameters";
@@ -555,8 +598,7 @@ testConfigs.forEach((testConfig) => {
           const credentialOffer =
             orchestrator.getConfig().issuance.credential_offer_uri;
           if (!credentialOffer) {
-            log.warn("  Credential Offer URI missing in config, skipping test");
-            skip("Credential Offer URI missing in config");
+            skip(credentialOfferNotConfigured);
             return;
           }
 
@@ -594,9 +636,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_013: Issuance | Credential Offer Grants Parameter Structure",
-      {
-        skip: !orchestrator.getConfig().issuance.credential_offer_uri,
-      },
+      credentialOfferSkip(orchestrator.getConfig().issuance),
       async ({ skip }) => {
         const log = baseLog.withTag("CI_013");
         const DESCRIPTION =
@@ -611,8 +651,7 @@ testConfigs.forEach((testConfig) => {
           const credentialOffer =
             orchestrator.getConfig().issuance.credential_offer_uri;
           if (!credentialOffer) {
-            log.warn("  Credential Offer URI missing in config, skipping test");
-            skip("Credential Offer URI missing in config");
+            skip(credentialOfferNotConfigured);
             return;
           }
 
@@ -638,128 +677,130 @@ testConfigs.forEach((testConfig) => {
       },
     );
 
-    test(
-      "CI_014: Credential | Credential Object Compilation",
-      {
-        skip:
-          testConfig.credentialConfigurationId === "dc_sd_jwt_pid" ||
-          testConfig.credentialConfigurationId === "dc_sd_jwt_eid",
-      },
-      async ({ skip }) => {
-        const log = baseLog.withTag("CI_014");
-        const DESCRIPTION = "Credential Object is properly compiled";
+    test("CI_014: Credential | Credential Object Compilation", async ({
+      skip,
+    }) => {
+      const { kind, problems, types } = credentialType();
+      if (kind !== "other") {
+        skip(
+          notForCredential(
+            testConfig.credentialConfigurationId,
+            types.join(", ") || undefined,
+            "dei (Q)EAA, non del PID o dell'IT-Wallet ID",
+          ),
+        );
+      }
+      const log = baseLog.withTag("CI_014");
+      const DESCRIPTION = "Credential Object is properly compiled";
 
-        log.start("Conformance test: Verifying Credential Object compilation");
+      log.start("Conformance test: Verifying Credential Object compilation");
 
-        let testSuccess = false;
-        try {
-          expect(
-            credentialResponse.response,
-            "Credential response is not defined",
-          ).toBeDefined();
-          if (!credentialResponse.response)
-            throw new Error(
-              `credential request failed: ${credentialResponse.error}`,
-            );
-
-          const credentials = getCredentialResponseCredentials(
-            credentialResponse.response,
+      let testSuccess = false;
+      try {
+        expect(
+          problems,
+          "The credential type decides which checks apply",
+        ).toEqual([]);
+        expect(
+          credentialResponse.response,
+          "Credential response is not defined",
+        ).toBeDefined();
+        if (!credentialResponse.response)
+          throw new Error(
+            `credential request failed: ${credentialResponse.error}`,
           );
-          const transactionId = getCredentialResponseTransactionId(
-            credentialResponse.response,
-          );
-          if (transactionId) {
-            log.debug(
-              `  Received transaction ID: ${transactionId} so can skip the CI_161a test for revocation/suspension`,
-            );
-            skip();
-          }
-          expect(
-            credentials.length,
-            "No credentials found in the Credential Response",
-          ).toBeGreaterThan(0);
 
-          const credentialKeyPairs =
-            credentialResponse.response.credentialKeyPairs;
-          expect(
-            credentials.length,
-            "Credential response must contain one credential per generated proof key",
-          ).toBe(credentialKeyPairs.length);
-
-          const credentialSchema:
-            | CredentialCompilationConfiguration
-            | undefined =
-            fetchMetadataResponse.response?.entityStatementClaims.metadata
-              ?.openid_credential_issuer?.credential_configurations_supported[
-              testConfig.credentialConfigurationId
-            ];
-          if (!credentialSchema)
-            throw new Error(
-              "missing credential type from issuer's supported credentials list",
-            );
-
-          const metadataClaims = sdkConfig.isVersion(ItWalletSpecsVersion.V1_0)
-            ? credentialSchema.claims
-            : credentialSchema.credential_metadata?.claims;
-          if (
-            metadataClaims &&
-            !metadataClaims.some(
-              (claim) => claim.mandatory === true || claim.mandatory === "true",
-            )
-          ) {
-            log.warn(
-              "  ⚠ CI_014 validates credential format/type only for application claims: issuer metadata contains no mandatory claims",
-            );
-          }
-
-          for (const [index, credential] of credentials.entries()) {
-            const credentialKeyPair = credentialKeyPairs[index];
-            expect(
-              credentialKeyPair,
-              `Credential key pair at index ${index} is not defined`,
-            ).toBeDefined();
-            if (!credentialKeyPair) throw new Error("credential key missing");
-
-            expect(
-              credential.credential,
-              `Credential at index ${index} is not defined`,
-            ).toBeDefined();
-
-            const parsed = await parseCredential(credential.credential);
-            expect(
-              parsed.credential,
-              `Parsed credential at index ${index} is not defined`,
-            ).toBeDefined();
-            if (!parsed.credential)
-              throw new Error("credential parsing failed");
-
-            log.info(`  Successfully extracted credential ${index + 1}`);
-
-            const query = buildCredentialCompilationQuery(credentialSchema, {
-              credentialQueryId: `${index}`,
-              isLegacy: sdkConfig.isVersion(ItWalletSpecsVersion.V1_0),
-            });
-
-            const queryResult = await validateDcqlQuery(
-              [
-                {
-                  credential: credential.credential,
-                  dpopJwk: credentialKeyPair.publicKey,
-                  id: `${index}`,
-                  typ: parsed.credential.typ,
-                },
-              ],
-              query,
-            );
-            expect(queryResult.can_be_satisfied).toBe(true);
-          }
-
-          testSuccess = true;
-        } finally {
-          log.testCompleted(DESCRIPTION, testSuccess);
+        const credentials = getCredentialResponseCredentials(
+          credentialResponse.response,
+        );
+        const transactionId = getCredentialResponseTransactionId(
+          credentialResponse.response,
+        );
+        if (transactionId) {
+          skip(deferredCredentialNote(transactionId));
         }
-      },
-    );
+        expect(
+          credentials.length,
+          "No credentials found in the Credential Response",
+        ).toBeGreaterThan(0);
+
+        const credentialKeyPairs =
+          credentialResponse.response.credentialKeyPairs;
+        expect(
+          credentials.length,
+          "Credential response must contain one credential per generated proof key",
+        ).toBe(credentialKeyPairs.length);
+
+        const credentialSchema: CredentialCompilationConfiguration | undefined =
+          fetchMetadataResponse.response?.entityStatementClaims.metadata
+            ?.openid_credential_issuer?.credential_configurations_supported[
+            testConfig.credentialConfigurationId
+          ];
+        if (!credentialSchema)
+          throw new Error(
+            "missing credential type from issuer's supported credentials list",
+          );
+
+        const metadataClaims = sdkConfig.isVersion(ItWalletSpecsVersion.V1_0)
+          ? credentialSchema.claims
+          : credentialSchema.credential_metadata?.claims;
+        if (
+          metadataClaims &&
+          !metadataClaims.some(
+            (claim) => claim.mandatory === true || claim.mandatory === "true",
+          )
+        ) {
+          log.warn(
+            "  ⚠ CI_014 validates credential format/type only for application claims: issuer metadata contains no mandatory claims",
+          );
+        }
+
+        for (const [index, credential] of credentials.entries()) {
+          const credentialKeyPair = credentialKeyPairs[index];
+          expect(
+            credentialKeyPair,
+            `Credential key pair at index ${index} is not defined`,
+          ).toBeDefined();
+          if (!credentialKeyPair) throw new Error("credential key missing");
+
+          expect(
+            credential.credential,
+            `Credential at index ${index} is not defined`,
+          ).toBeDefined();
+
+          const parsed = await parseCredential(credential.credential);
+          expect(
+            parsed.credential,
+            `Parsed credential at index ${index} is not defined`,
+          ).toBeDefined();
+          if (!parsed.credential) throw new Error("credential parsing failed");
+
+          log.info(`  Successfully extracted credential ${index + 1}`);
+
+          const query = buildCredentialCompilationQuery(credentialSchema, {
+            credentialQueryId: `${index}`,
+            isLegacy: sdkConfig.isVersion(ItWalletSpecsVersion.V1_0),
+          });
+
+          const queryResult = await validateDcqlQuery(
+            [
+              {
+                credential: credential.credential,
+                dpopJwk: credentialKeyPair.publicKey,
+                id: `${index}`,
+                typ: parsed.credential.typ,
+              },
+            ],
+            query,
+          );
+          expect(queryResult.can_be_satisfied).toBe(true);
+        }
+
+        testSuccess = true;
+      } finally {
+        log.testCompleted(DESCRIPTION, testSuccess);
+      }
+    });
 
     // ============================================================================
     // PUSHED AUTHORIZATION REQUEST TESTS
@@ -1494,10 +1535,7 @@ testConfigs.forEach((testConfig) => {
           credentialResponse.response,
         );
         if (transactionId) {
-          log.debug(
-            `  Received transaction ID: ${transactionId} so can skip the CI_161a test for revocation/suspension`,
-          );
-          skip();
+          skip(deferredCredentialNote(transactionId));
         }
         expect(credentials.length).toBeGreaterThan(0);
         log.debug(`  Credentials received: ${credentials.length}`);
@@ -1611,10 +1649,7 @@ testConfigs.forEach((testConfig) => {
       let testSuccess = false;
       try {
         if (!notificationRequestResponse) {
-          log.debug(
-            "→ CI_088b skipped: notificationRequestResponse is not present in IssuanceFlowResponse",
-          );
-          skip();
+          skip(notificationNote());
           return;
         }
 
@@ -1647,10 +1682,7 @@ testConfigs.forEach((testConfig) => {
       let testSuccess = false;
       try {
         if (!notificationRequestResponse) {
-          log.debug(
-            "→ CI_161a skipped: notificationRequestResponse is not present in IssuanceFlowResponse",
-          );
-          skip();
+          skip(notificationNote());
           return;
         }
 
@@ -1693,10 +1725,7 @@ testConfigs.forEach((testConfig) => {
           credentialResponse.response,
         );
         if (transactionId) {
-          log.debug(
-            `  Received transaction ID: ${transactionId} so can skip the CI_161a test for revocation/suspension`,
-          );
-          skip();
+          skip(deferredCredentialNote(transactionId));
         }
 
         for (const credential of credentials) {

@@ -30,31 +30,43 @@ export type PresentationFlowType = z.infer<typeof presentationFlowTypeSchema>;
  * Represents the configuration for the wallet conformance test.
  */
 export const configSchema = z.object({
-  issuance: z.object({
-    batch_credential_configuration_id: z.string().optional(),
-    /**
-     * Port on which the local OAuth2 callback server listens.
-     * The `redirect_uri` used in PAR and token requests is
-     * `http://localhost:{callback_port}/cb`.
-     */
-    callback_port: z.coerce.number().default(4000),
-    certificate_subject: z.string().optional(),
-    credential_configuration_id_reissuance: z.string().optional(),
-    credential_offer_uri: z
-      .string()
-      .url()
-      .startsWith("https://")
-      .or(z.string().startsWith("haip-vci://"))
-      .or(z.string().startsWith("openid-credential-offer://"))
-      .optional(),
-    credential_types: z.array(z.string()).optional().default([]),
-    notification_id_reissuance: z.string().optional(),
-    save_credential: zBooleanFromString.optional().default(false),
-    // Unset: the packaged tests/conformance/issuance (vitest.common.js)
-    tests_dir: z.string().optional(),
-    transaction_id_deferred: z.string().optional(),
-    url: z.string().url(),
-  }),
+  issuance: z
+    .object({
+      batch_credential_configuration_id: z.string().optional(),
+      /**
+       * Port on which the local OAuth2 callback server listens.
+       * The `redirect_uri` used in PAR and token requests is
+       * `http://localhost:{callback_port}/cb`.
+       */
+      callback_port: z.coerce.number().default(4000),
+      certificate_subject: z.string().optional(),
+      credential_configuration_id_reissuance: z.string().optional(),
+      // "unsupported": the operator states that the Issuer offers no
+      // Credential Offer (Third-Party Initiated Flow, MAY).
+      credential_offer: z.enum(["unsupported"]).optional(),
+      credential_offer_uri: z
+        .string()
+        .url()
+        .startsWith("https://")
+        .or(z.string().startsWith("haip-vci://"))
+        .or(z.string().startsWith("openid-credential-offer://"))
+        .optional(),
+      credential_types: z.array(z.string()).optional().default([]),
+      notification_id_reissuance: z.string().optional(),
+      save_credential: zBooleanFromString.optional().default(false),
+      // Unset: the packaged tests/conformance/issuance (vitest.common.js)
+      tests_dir: z.string().optional(),
+      transaction_id_deferred: z.string().optional(),
+      url: z.string().url(),
+    })
+    .refine(
+      (issuance) =>
+        !(issuance.credential_offer && issuance.credential_offer_uri),
+      {
+        message:
+          "issuance.credential_offer = unsupported and issuance.credential_offer_uri cannot both be set",
+      },
+    ),
   issuer: z.object({
     port: z.coerce.number(),
   }),

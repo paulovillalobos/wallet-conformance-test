@@ -14,12 +14,18 @@ import {
   getSkipWhenNote,
   isNotApplicableNote,
   isNotConfiguredNote,
+  noteReason,
+  observedFeatureNote,
+  readObservationCondition,
+  type RunObservation,
 } from "@/report/check-notes";
 import { openDb, resolveDbPath } from "@/report/db";
 import {
   appendCheck,
   closeSession,
   createSession,
+  getSessionObservations,
+  updateCheckResult,
 } from "@/report/session-store";
 import {
   countResults,
@@ -57,6 +63,8 @@ type ReporterTestRunEnd = Parameters<NonNullable<Reporter["onTestRunEnd"]>>;
 interface SkipVerdict {
   reason: string;
   result: Exclude<CheckResult, "FAIL" | "PASS">;
+  // NOT_APPLICABLE only if the run did not see the target use the feature
+  unlessObserved?: RunObservation;
 }
 
 type TestType = "issuance" | "presentation";
@@ -89,6 +97,11 @@ const TOOL_LIMITATION_REASON =
 
 export class ConformanceReporter implements Reporter {
   private checkResults: CheckResult[] = [];
+  private conditionalChecks: {
+    id: string;
+    index: number;
+    observation: RunObservation;
+  }[] = [];
   private db: DatabaseSync | undefined;
   private deselectedCount = 0;
   private log: Logger | undefined;
@@ -134,6 +147,7 @@ export class ConformanceReporter implements Reporter {
       return;
     }
 
+    this.applyObservations(this.db, this.sessionId);
     const selection = this.describeSelection(reason);
     const status = resolveSessionStatus(
       countResults(this.checkResults),
@@ -158,6 +172,7 @@ export class ConformanceReporter implements Reporter {
     this.db = openDb(resolveDbPath());
     this.sessionId = randomUUID();
     this.checkResults = [];
+    this.conditionalChecks = [];
     this.deselectedCount = 0;
     this.pendingCases = [];
     this.modulesNotRun = [];
@@ -171,6 +186,26 @@ export class ConformanceReporter implements Reporter {
     });
 
     this.modulesNotRun = await this.findModulesNotRun(specifications);
+  }
+
+  /**
+   * A suite that found an OPTIONAL feature unused (e.g. no refresh token in
+   * its own issuance) is NOT_CONFIGURED after all when another suite of the
+   * run saw the target use it.
+   */
+  private applyObservations(db: DatabaseSync, sessionId: string): void {
+    if (this.conditionalChecks.length === 0) return;
+    const observed = new Set(getSessionObservations(db, sessionId));
+    for (const { id, index, observation } of this.conditionalChecks) {
+      if (!observed.has(observation)) continue;
+      updateCheckResult(
+        db,
+        id,
+        "NOT_CONFIGURED",
+        noteReason(observedFeatureNote(observation)),
+      );
+      this.checkResults[index] = "NOT_CONFIGURED";
+    }
   }
 
   /**
@@ -465,8 +500,15 @@ export class ConformanceReporter implements Reporter {
       check.errorMessage = skipVerdict.reason;
     }
 
-    appendCheck(this.db, this.sessionId, check);
+    const id = appendCheck(this.db, this.sessionId, check);
     this.checkResults.push(result);
+    if (skipVerdict?.unlessObserved) {
+      this.conditionalChecks.push({
+        id,
+        index: this.checkResults.length - 1,
+        observation: skipVerdict.unlessObserved,
+      });
+    }
   }
 
   private recordCheck(
@@ -597,11 +639,19 @@ export class ConformanceReporter implements Reporter {
       (mode === "skip" ? this.findSkipWhenNote(testCase) : undefined);
 
     if (note) {
+      const condition = readObservationCondition(note);
+      if (condition) {
+        return {
+          reason: noteReason(condition.note),
+          result: "NOT_APPLICABLE",
+          unlessObserved: condition.observation,
+        };
+      }
       if (isNotApplicableNote(note)) {
-        return { reason: note, result: "NOT_APPLICABLE" };
+        return { reason: noteReason(note), result: "NOT_APPLICABLE" };
       }
       if (isNotConfiguredNote(note)) {
-        return { reason: note, result: "NOT_CONFIGURED" };
+        return { reason: noteReason(note), result: "NOT_CONFIGURED" };
       }
       return { reason: note, result: "NOT_REACHED" };
     }

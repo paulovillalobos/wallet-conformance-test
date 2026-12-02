@@ -12,6 +12,7 @@ import type { AuthorizationRequestExecuteStepResponse } from "@/step/presentatio
 
 import { normalizeUriBasePath } from "@/logic";
 import { getEncryptJweCallback } from "@/logic/jwt";
+import { notConfigured } from "@/report/check-notes";
 
 // Re-exported so specs keep a single import site for URI comparison helpers.
 export { normalizeUriBasePath };
@@ -98,13 +99,15 @@ export function checkQrCodeBaseUrl(options: {
   const requestUris = published.filter((declared) => URL.canParse(declared));
   if (requestUris.length < published.length) {
     notRun.push(
-      `${published.length - requestUris.length} metadata request_uris entries are not URLs and were ignored`,
+      published.length - requestUris.length === 1
+        ? "1 voce di request_uris nei metadati non è un URL ed è stata ignorata"
+        : `${published.length - requestUris.length} voci di request_uris nei metadati non sono URL e sono state ignorate`,
     );
   }
   const baseUrlCompared = requestUris.length > 0;
   if (!baseUrlCompared) {
     notRun.push(
-      "Relying Party metadata has no request_uris that are URLs: request_uri was not compared with a published base url",
+      "i metadati del Relying Party non hanno request_uris che siano URL: request_uri non è stato confrontato con un URL di base pubblicato",
     );
   } else if (
     !requestUris.some((declared) =>
@@ -119,7 +122,7 @@ export function checkQrCodeBaseUrl(options: {
   const entityId = federationEntityIdFromClientId(options.clientId);
   if (entityId === undefined) {
     notRun.push(
-      "client_id uses the x509_hash prefix: it is a certificate hash and was not compared with the Entity Configuration sub",
+      "client_id usa il prefisso x509_hash: è l'hash di un certificato e non è stato confrontato con il sub della Entity Configuration",
     );
   } else if (entityId !== extractClientIdPrefix(options.entityId).clientId) {
     throw new Error(
@@ -130,7 +133,7 @@ export function checkQrCodeBaseUrl(options: {
   if (!baseUrlCompared && entityId === undefined) {
     return {
       notRun,
-      skipReason: `RPR-03 not verified: the QR-Code URL could not be compared with the Relying Party metadata (${notRun.join("; ")})`,
+      skipReason: `RPR-03 non verificato: l'URL del QR-Code non è stato confrontato con i metadati del Relying Party (${notRun.join("; ")})`,
     };
   }
   return { notRun };
@@ -149,7 +152,7 @@ export function checkWalletNonceBinding(
   if (!walletNonce) {
     return {
       skipReason:
-        "The Wallet sent no wallet_nonce (request_uri_method is not post); validation is not applicable",
+        "il Wallet non ha inviato wallet_nonce (request_uri_method non è post): la verifica non si applica",
     };
   }
   if (requestObjectWalletNonce !== walletNonce) {
@@ -173,11 +176,13 @@ export function createRpSessionSource<T>(options: {
 }): () => Promise<RpSessionResult<T>> {
   let firstTaken = false;
   const usedKeys = new Set([options.sessionKey(options.first)]);
+  // Required of the RP, disabled by the configuration: NOT_CONFIGURED.
   const skipReason = (why: string) => ({
-    skipReason:
-      "Skipping because this test needs its own Relying Party session and the static " +
-      `presentation.authorize_request_url ${why}. ` +
-      "Set presentation.authorize_request_script so that each test gets a new authorization request URL",
+    skipReason: notConfigured(
+      "questo test richiede una propria sessione del Relying Party e il presentation.authorize_request_url statico " +
+        `${why}: ` +
+        "per valutarlo impostare presentation.authorize_request_script, così che ogni test riceva un nuovo URL di richiesta",
+    ),
   });
   return async () => {
     if (!firstTaken) {
@@ -190,12 +195,12 @@ export function createRpSessionSource<T>(options: {
     } catch (error) {
       if (options.hasSessionScript) throw error;
       const message = error instanceof Error ? error.message : String(error);
-      return skipReason(`could not open another one (${message})`);
+      return skipReason(`non ha permesso di aprirne un'altra (${message})`);
     }
     const key = options.sessionKey(session);
     if (!options.hasSessionScript && usedKeys.has(key)) {
       return skipReason(
-        "served the Request Object of a session an earlier test already used (same nonce and state)",
+        "ha restituito il Request Object di una sessione già usata da un test precedente (stessi nonce e state)",
       );
     }
     usedKeys.add(key);

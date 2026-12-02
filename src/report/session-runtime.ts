@@ -1,10 +1,33 @@
+import type { RunObservation } from "@/report/check-notes";
 import type { Phase } from "@/report/types";
 
 import { openDb, resolveDbPath } from "@/report/db";
 import {
+  addSessionObservation,
   getLatestOpenSessionId,
   updateSessionEntityName,
 } from "@/report/session-store";
+
+/**
+ * What an issuance shows about OPTIONAL features: a refresh_token in the
+ * Token Response, a transaction_id in the Credential Response.
+ */
+export function issuanceObservations(options: {
+  credentialResponse?: unknown;
+  tokenResponse?: unknown;
+}): RunObservation[] {
+  const has = (value: unknown, key: string) =>
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as Record<string, unknown>)[key] === "string" &&
+    (value as Record<string, string>)[key] !== "";
+  return [
+    has(options.tokenResponse, "refresh_token") ? "refresh_token" : undefined,
+    has(options.credentialResponse, "transaction_id")
+      ? "transaction_id"
+      : undefined,
+  ].filter((name): name is RunObservation => name !== undefined);
+}
 
 export function recordSessionEntityNameFromEntityConfiguration(
   phase: Phase,
@@ -28,6 +51,28 @@ export function recordSessionEntityNameFromEntityConfiguration(
     }
 
     updateSessionEntityName(db, sessionId, entityName);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Records the observations with the open session of this phase, so that
+ * the reporter can tell whether an optional suite applies to the target.
+ */
+export function recordSessionObservations(
+  phase: Phase,
+  observations: readonly RunObservation[],
+): void {
+  if (observations.length === 0) return;
+  const db = openDb(resolveDbPath());
+
+  try {
+    const sessionId = getLatestOpenSessionId(db, phase);
+    if (!sessionId) return;
+    for (const name of observations) {
+      addSessionObservation(db, sessionId, name);
+    }
   } finally {
     db.close();
   }

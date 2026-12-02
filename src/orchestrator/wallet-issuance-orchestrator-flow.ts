@@ -34,6 +34,10 @@ import {
   StepOutputError,
 } from "@/orchestrator/errors";
 import {
+  issuanceObservations,
+  recordSessionObservations,
+} from "@/report/session-runtime";
+import {
   AuthorizeDefaultStep,
   AuthorizeStepResponse,
   CredentialRequestDefaultStep,
@@ -771,6 +775,10 @@ export class WalletIssuanceOrchestratorFlow {
       walletAttestation: walletAttestationResponse,
     });
     this._tokenResponse = tokenResponse;
+    recordSessionObservations(
+      "issuance",
+      issuanceObservations({ tokenResponse: tokenResponse.response }),
+    );
     this.log.flowStep(
       4,
       this.TOTAL_STEPS,
@@ -1009,6 +1017,10 @@ export class WalletIssuanceOrchestratorFlow {
       walletAttestation: walletAttestationResponse,
     });
     this._credentialResponse = credentialResponse;
+    recordSessionObservations(
+      "issuance",
+      issuanceObservations({ credentialResponse: credentialResponse.response }),
+    );
     this.log.flowStep(
       6,
       this.TOTAL_STEPS,
@@ -1223,6 +1235,10 @@ export class WalletIssuanceOrchestratorFlow {
       walletAttestation: walletAttestationResponse,
     });
     this._tokenResponse = tokenResponse;
+    recordSessionObservations(
+      "issuance",
+      issuanceObservations({ tokenResponse: tokenResponse.response }),
+    );
     this.log.flowStep(
       4,
       this.TOTAL_STEPS,

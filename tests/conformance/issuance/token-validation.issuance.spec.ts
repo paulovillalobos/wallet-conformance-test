@@ -21,6 +21,7 @@ import {
   signJwtCallback,
 } from "@/logic";
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
+import { notApplicable } from "@/report/check-notes";
 import {
   CredentialRequestResponse,
   FetchMetadataStepResponse,
@@ -354,7 +355,11 @@ testConfigs.forEach((testConfig) => {
             log.info(
               "ℹ️  Refresh token not issued (optional per spec), skipping test",
             );
-            skip("refresh token not issued (optional per spec)");
+            skip(
+              notApplicable(
+                "il Credential Issuer non ha rilasciato un refresh_token (OPZIONALE in IT-Wallet 1.4.7)",
+              ),
+            );
             return;
           }
 

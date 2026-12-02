@@ -5,7 +5,10 @@ import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
 import {
   assertPidJwtPayloadClaims,
   assertPidSdDisclosures,
+  issuedCredentialTypes,
+  resolveCredentialType,
 } from "#/helpers/pid-helpers";
+import { notForCredential } from "#/helpers/skip-notes";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import {
   IoWalletSdkConfig,
@@ -20,6 +23,7 @@ import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
 import {
   AuthorizeStepResponse,
   CredentialRequestResponse,
+  FetchMetadataStepResponse,
   getCredentialResponseCredentials,
 } from "@/step/issuance";
 
@@ -31,6 +35,7 @@ testConfigs.forEach((testConfig) => {
     const baseLog = orchestrator.getLog();
     let authorizeResponse: AuthorizeStepResponse;
     let credentialResponse: CredentialRequestResponse;
+    let fetchMetadataResponse: FetchMetadataStepResponse;
     const sdkConfig = new IoWalletSdkConfig({
       itWalletSpecsVersion: orchestrator.getConfig().wallet.wallet_version,
     });
@@ -42,6 +47,7 @@ testConfigs.forEach((testConfig) => {
 
         authorizeResponse = result.authorizeResponse;
         credentialResponse = result.credentialResponse;
+        fetchMetadataResponse = result.fetchMetadataResponse;
 
         baseLog.info("Issuance flow completed successfully");
       } catch (e) {
@@ -54,36 +60,81 @@ testConfigs.forEach((testConfig) => {
 
     useTestSummary(baseLog, testConfig.name);
 
-    test(
-      "CI_051: CieID High-Level Authentication | PID Provider successfully performs User authentication based on CieID scheme with LoAHigh (CIE L3)",
-      {
-        skip:
-          testConfig.credentialConfigurationId !== "dc_sd_jwt_pid" &&
-          testConfig.credentialConfigurationId !== "dc_sd_jwt_eid",
-      },
-      async () => {
-        const log = baseLog.withTag("CI_051");
-        const DESCRIPTION =
-          "PID Provider successfully performs User authentication based on CieID scheme with LoAHigh (CIE L3)";
-
-        log.start(
-          "Conformance test: Verifying PID Provider performs User authentication based on CieID scheme with LoAHigh (CIE L3)",
+    const credentialType = () =>
+      resolveCredentialType(
+        testConfig.credentialConfigurationId,
+        fetchMetadataResponse.response?.entityStatementClaims?.metadata
+          ?.openid_credential_issuer?.credential_configurations_supported?.[
+          testConfig.credentialConfigurationId
+        ],
+        issuedCredentialTypes(
+          getCredentialResponseCredentials(credentialResponse.response).map(
+            (c) => c.credential,
+          ),
+        ),
+      );
+    // CI_051 "applies to PID, not to IT-Wallet ID"; CI_117 and CI_136 keep
+    // the PID and IT-Wallet ID scope they had.
+    const skipUnlessKind = (
+      skip: (note: string) => void,
+      kinds: string[],
+      scope: string,
+    ) => {
+      const { kind, types } = credentialType();
+      if (!kinds.includes(kind)) {
+        skip(
+          notForCredential(
+            testConfig.credentialConfigurationId,
+            types.join(", ") || undefined,
+            scope,
+          ),
         );
+      }
+    };
+    const sdJwtOnly = (skip: (note: string) => void) => {
+      // the mdoc PID docType
+      if (
+        credentialType().types.some((type) =>
+          type.startsWith("eu.europa.ec.eudi.pid."),
+        )
+      ) {
+        skip(
+          "limite dello strumento: il controllo verifica gli attributi del PID solo in formato SD-JWT VC, mentre la configurazione sotto verifica è mdoc",
+        );
+      }
+    };
+    const expectTrustedType = () =>
+      expect(
+        credentialType().problems,
+        "The credential type decides which checks apply",
+      ).toEqual([]);
 
-        let testSuccess = false;
-        try {
-          const credentials = getCredentialResponseCredentials(
-            credentialResponse.response,
-          );
-          expect(credentials.length).toBeGreaterThan(0);
-          log.debug(`  Credentials received: ${credentials.length}`);
+    test("CI_051: CieID High-Level Authentication | PID Provider successfully performs User authentication based on CieID scheme with LoAHigh (CIE L3)", async ({
+      skip,
+    }) => {
+      skipUnlessKind(skip, ["pid"], "del PID (non dell'IT-Wallet ID)");
+      const log = baseLog.withTag("CI_051");
+      const DESCRIPTION =
+        "PID Provider successfully performs User authentication based on CieID scheme with LoAHigh (CIE L3)";
 
-          testSuccess = true;
-        } finally {
-          log.testCompleted(DESCRIPTION, testSuccess);
-        }
-      },
-    );
+      log.start(
+        "Conformance test: Verifying PID Provider performs User authentication based on CieID scheme with LoAHigh (CIE L3)",
+      );
+
+      let testSuccess = false;
+      try {
+        expectTrustedType();
+        const credentials = getCredentialResponseCredentials(
+          credentialResponse.response,
+        );
+        expect(credentials.length).toBeGreaterThan(0);
+        log.debug(`  Credentials received: ${credentials.length}`);
+
+        testSuccess = true;
+      } finally {
+        log.testCompleted(DESCRIPTION, testSuccess);
+      }
+    });
 
     test("CI_054: Authorization | (Q)EAA Provider successfully performs User authentication by requesting and validating a valid PID from the Wallet Instance", async () => {
       const log = baseLog.withTag("CI_054");
@@ -104,140 +155,140 @@ testConfigs.forEach((testConfig) => {
       }
     });
 
-    test(
-      "CI_117: Credential | The Italian PID is successfully provided with the User attributes defined in the PID table",
-      {
-        skip:
-          testConfig.credentialConfigurationId !== "dc_sd_jwt_pid" &&
-          testConfig.credentialConfigurationId !== "dc_sd_jwt_eid",
-      },
-      async () => {
-        const log = baseLog.withTag("CI_117");
-        const DESCRIPTION =
-          "Italian PID contains all mandatory user attributes as SD disclosures and required metadata claims";
+    test("CI_117: Credential | The Italian PID is successfully provided with the User attributes defined in the PID table", async ({
+      skip,
+    }) => {
+      skipUnlessKind(
+        skip,
+        ["pid", "it-wallet-id"],
+        "del PID o dell'IT-Wallet ID",
+      );
+      sdJwtOnly(skip);
+      const log = baseLog.withTag("CI_117");
+      const DESCRIPTION =
+        "Italian PID contains all mandatory user attributes as SD disclosures and required metadata claims";
 
-        log.start(
-          "Conformance test: Verifying Italian PID user attributes and metadata claims",
-        );
+      log.start(
+        "Conformance test: Verifying Italian PID user attributes and metadata claims",
+      );
 
-        let testSuccess = false;
-        try {
-          const isV1_0 = sdkConfig.isVersion(ItWalletSpecsVersion.V1_0);
+      let testSuccess = false;
+      try {
+        expectTrustedType();
+        const isV1_0 = sdkConfig.isVersion(ItWalletSpecsVersion.V1_0);
 
-          const sdJwtCredentials: string[] = [];
-          for (const credObj of getCredentialResponseCredentials(
-            credentialResponse.response,
-          )) {
-            try {
-              await SDJwt.extractJwt(credObj.credential);
-              sdJwtCredentials.push(credObj.credential);
-            } catch {
-              /* non-SD-JWT, skip */
-            }
+        const sdJwtCredentials: string[] = [];
+        for (const credObj of getCredentialResponseCredentials(
+          credentialResponse.response,
+        )) {
+          try {
+            await SDJwt.extractJwt(credObj.credential);
+            sdJwtCredentials.push(credObj.credential);
+          } catch {
+            /* non-SD-JWT, skip */
           }
-
-          expect(
-            sdJwtCredentials.length,
-            "At least one SD-JWT PID credential must be present",
-          ).toBeGreaterThan(0);
-
-          const instance = new SDJwtVcInstance({ hasher: digest });
-
-          for (const credentialJwt of sdJwtCredentials) {
-            const decoded = await instance.decode(credentialJwt);
-            const payload = decoded.jwt?.payload as Record<string, unknown>;
-
-            const disclosureMap = new Map<string, unknown>();
-            for (const disc of decoded.disclosures ?? []) {
-              if (disc.key !== undefined)
-                disclosureMap.set(disc.key, disc.value);
-            }
-
-            log.debug(
-              `  Disclosed claims: ${JSON.stringify([...disclosureMap.keys()])}`,
-            );
-
-            assertPidSdDisclosures(disclosureMap, isV1_0);
-            assertPidJwtPayloadClaims(payload, isV1_0);
-
-            log.debug(
-              "  ✓ All mandatory PID user attributes and metadata claims validated",
-            );
-          }
-
-          testSuccess = true;
-        } finally {
-          log.testCompleted(DESCRIPTION, testSuccess);
         }
-      },
-    );
 
-    test(
-      "CI_136: Additional PID Claims | Additional claims data is successfully incorporated when required",
-      {
-        skip:
-          testConfig.credentialConfigurationId !== "dc_sd_jwt_pid" &&
-          testConfig.credentialConfigurationId !== "dc_sd_jwt_eid",
-      },
-      async () => {
-        const log = baseLog.withTag("CI_136");
-        const DESCRIPTION =
-          "Italian PID contains all mandatory user attributes as SD disclosures and required metadata claims";
+        expect(
+          sdJwtCredentials.length,
+          "At least one SD-JWT PID credential must be present",
+        ).toBeGreaterThan(0);
 
-        log.start(
-          "Conformance test: Verifying Italian PID user attributes and metadata claims",
-        );
+        const instance = new SDJwtVcInstance({ hasher: digest });
 
-        let testSuccess = false;
-        try {
-          const isV1_0 = sdkConfig.isVersion(ItWalletSpecsVersion.V1_0);
+        for (const credentialJwt of sdJwtCredentials) {
+          const decoded = await instance.decode(credentialJwt);
+          const payload = decoded.jwt?.payload as Record<string, unknown>;
 
-          const sdJwtCredentials: string[] = [];
-          for (const credObj of getCredentialResponseCredentials(
-            credentialResponse.response,
-          )) {
-            try {
-              await SDJwt.extractJwt(credObj.credential);
-              sdJwtCredentials.push(credObj.credential);
-            } catch {
-              /* non-SD-JWT, skip */
-            }
+          const disclosureMap = new Map<string, unknown>();
+          for (const disc of decoded.disclosures ?? []) {
+            if (disc.key !== undefined) disclosureMap.set(disc.key, disc.value);
           }
 
-          expect(
-            sdJwtCredentials.length,
-            "At least one SD-JWT PID credential must be present",
-          ).toBeGreaterThan(0);
+          log.debug(
+            `  Disclosed claims: ${JSON.stringify([...disclosureMap.keys()])}`,
+          );
 
-          const instance = new SDJwtVcInstance({ hasher: digest });
+          assertPidSdDisclosures(disclosureMap, isV1_0);
+          assertPidJwtPayloadClaims(payload, isV1_0);
 
-          for (const credentialJwt of sdJwtCredentials) {
-            const decoded = await instance.decode(credentialJwt);
-            const payload = decoded.jwt?.payload as Record<string, unknown>;
-
-            const disclosureMap = new Map<string, unknown>();
-            for (const disc of decoded.disclosures ?? []) {
-              if (disc.key !== undefined)
-                disclosureMap.set(disc.key, disc.value);
-            }
-
-            log.debug(
-              `  Disclosed claims: ${JSON.stringify([...disclosureMap.keys()])}`,
-            );
-
-            assertPidSdDisclosures(disclosureMap, isV1_0);
-            assertPidJwtPayloadClaims(payload, isV1_0);
-
-            log.debug(
-              "  ✓ All mandatory PID user attributes and metadata claims validated",
-            );
-          }
-
-          testSuccess = true;
-        } finally {
-          log.testCompleted(DESCRIPTION, testSuccess);
+          log.debug(
+            "  ✓ All mandatory PID user attributes and metadata claims validated",
+          );
         }
-      },
-    );
+
+        testSuccess = true;
+      } finally {
+        log.testCompleted(DESCRIPTION, testSuccess);
+      }
+    });
+
+    test("CI_136: Additional PID Claims | Additional claims data is successfully incorporated when required", async ({
+      skip,
+    }) => {
+      skipUnlessKind(
+        skip,
+        ["pid", "it-wallet-id"],
+        "del PID o dell'IT-Wallet ID",
+      );
+      sdJwtOnly(skip);
+      const log = baseLog.withTag("CI_136");
+      const DESCRIPTION =
+        "Italian PID contains all mandatory user attributes as SD disclosures and required metadata claims";
+
+      log.start(
+        "Conformance test: Verifying Italian PID user attributes and metadata claims",
+      );
+
+      let testSuccess = false;
+      try {
+        expectTrustedType();
+        const isV1_0 = sdkConfig.isVersion(ItWalletSpecsVersion.V1_0);
+
+        const sdJwtCredentials: string[] = [];
+        for (const credObj of getCredentialResponseCredentials(
+          credentialResponse.response,
+        )) {
+          try {
+            await SDJwt.extractJwt(credObj.credential);
+            sdJwtCredentials.push(credObj.credential);
+          } catch {
+            /* non-SD-JWT, skip */
+          }
+        }
+
+        expect(
+          sdJwtCredentials.length,
+          "At least one SD-JWT PID credential must be present",
+        ).toBeGreaterThan(0);
+
+        const instance = new SDJwtVcInstance({ hasher: digest });
+
+        for (const credentialJwt of sdJwtCredentials) {
+          const decoded = await instance.decode(credentialJwt);
+          const payload = decoded.jwt?.payload as Record<string, unknown>;
+
+          const disclosureMap = new Map<string, unknown>();
+          for (const disc of decoded.disclosures ?? []) {
+            if (disc.key !== undefined) disclosureMap.set(disc.key, disc.value);
+          }
+
+          log.debug(
+            `  Disclosed claims: ${JSON.stringify([...disclosureMap.keys()])}`,
+          );
+
+          assertPidSdDisclosures(disclosureMap, isV1_0);
+          assertPidJwtPayloadClaims(payload, isV1_0);
+
+          log.debug(
+            "  ✓ All mandatory PID user attributes and metadata claims validated",
+          );
+        }
+
+        testSuccess = true;
+      } finally {
+        log.testCompleted(DESCRIPTION, testSuccess);
+      }
+    });
   });
 });

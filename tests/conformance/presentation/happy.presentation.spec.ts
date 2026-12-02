@@ -18,6 +18,10 @@ import {
   RequestedPresentation,
   uriMatchesDeclaredBasePath,
 } from "#/helpers/rp-presentation";
+import {
+  notInWalletVersion,
+  trustAnchorNotVerified,
+} from "#/helpers/skip-notes";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import { fetchMetadata } from "@pagopa/io-wallet-oid4vci";
 import { extractClientIdPrefix } from "@pagopa/io-wallet-oid4vp";
@@ -36,22 +40,27 @@ import {
   partialCallbacksWithTrustAnchorUrls,
 } from "@/logic";
 import { WalletPresentationOrchestratorFlow } from "@/orchestrator/wallet-presentation-orchestrator-flow";
+import { notApplicable, notConfigured, skipWhen } from "@/report/check-notes";
 import { FetchMetadataVpStepResponse } from "@/step/presentation";
 import { AuthorizationRequestStepResponse } from "@/step/presentation/authorization-request-step";
 import { RedirectUriStepResponse } from "@/step/presentation/redirect-uri-step";
 
+// relying-party-metadata.rst: with an x509_hash client_id "the metadata is
+// instead conveyed in the client_metadata parameter provided within the
+// request". These checks read the federation metadata only, so for such a
+// Relying Party they stay not reached (blocking).
 const SKIPPING_RP_METADATA_MSG =
-  "Skipping because Relying Party metadata was not fetched: client_id prefix is x509_hash or it has no HTTPS base URL";
+  "limite dello strumento: i metadati di federazione del Relying Party non sono stati recuperati (client_id con prefisso x509_hash o senza URL HTTPS); per un client_id x509_hash IT-Wallet 1.4.7 trasmette i metadati nel client_metadata della richiesta, che questo controllo non legge. Se il Relying Party pubblica anche i metadati di federazione, impostare presentation.verifier nel file INI";
 
 // The Relying Party MUST return `redirect_uri` (carrying a fresh `response_code`) only
 // in the Same Device Flow; in the Cross Device Flow its absence is conformant and the
 // Wallet Instance is not required to perform any further step. The Request Object is
 // identical in both flows, so the engagement mode is taken from `presentation.flow_type`.
 const SKIPPING_CROSS_DEVICE_MSG =
-  "Skipping because the presentation session under test is a Cross Device Flow: the Relying Party MUST return redirect_uri only in the Same Device Flow. Set presentation.flow_type = same-device (or --presentation-flow-type same-device) to assert this requirement";
+  "la sessione di presentazione sotto verifica è un Cross Device Flow e il Relying Party restituisce redirect_uri solo nel Same Device Flow: per valutarlo eseguire con presentation.flow_type = same-device (--presentation-flow-type same-device)";
 
 const SKIPPING_SAME_DEVICE_MSG =
-  "Skipping because the presentation session under test is a Same Device Flow. Set presentation.flow_type = cross-device (or --presentation-flow-type cross-device) to assert this requirement";
+  "la sessione di presentazione sotto verifica è un Same Device Flow: per valutarlo eseguire con presentation.flow_type = cross-device (--presentation-flow-type cross-device)";
 
 const SAME_DEVICE_LEG_ONLY_MSG =
   "  ⚠️ RPR-84 requires support for both flows: this run covered the Same Device Flow leg only. Run again with presentation.flow_type = cross-device to cover RPR-84b";
@@ -122,13 +131,12 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     try {
       if (!isSameDeviceFlow) {
         log.warn(SKIPPING_CROSS_DEVICE_MSG);
-        skip();
+        skip(notConfigured(SKIPPING_CROSS_DEVICE_MSG));
         return;
       }
 
       if (!fetchMetadataResult) {
-        log.warn(SKIPPING_RP_METADATA_MSG);
-        skip();
+        skip(SKIPPING_RP_METADATA_MSG);
         return;
       }
 
@@ -291,8 +299,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     let testSuccess = false;
     try {
       if (!fetchMetadataResult) {
-        log.warn(SKIPPING_RP_METADATA_MSG);
-        skip();
+        skip(SKIPPING_RP_METADATA_MSG);
         return;
       }
 
@@ -459,7 +466,9 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
           `  ℹ request_uri_method is ${requestUriMethod}; POST metadata exchange validation is not applicable`,
         );
         skip(
-          `request_uri_method is ${requestUriMethod}; POST metadata exchange validation is not applicable`,
+          notApplicable(
+            `request_uri_method è ${requestUriMethod}: lo scambio dei metadati del Wallet via POST non si applica`,
+          ),
         );
         return;
       }
@@ -564,7 +573,9 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
           `  ℹ request_uri_method is ${requestUriMethod}; POST metadata exchange validation is not applicable`,
         );
         skip(
-          `request_uri_method is ${requestUriMethod}; POST metadata exchange validation is not applicable`,
+          notApplicable(
+            `request_uri_method è ${requestUriMethod}: lo scambio dei metadati del Wallet via POST non si applica`,
+          ),
         );
         return;
       }
@@ -682,7 +693,9 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
           `  ℹ request_uri_method is ${requestUriMethod}; GET metadata exchange validation is not applicable`,
         );
         skip(
-          `request_uri_method is ${requestUriMethod}; GET metadata exchange validation is not applicable`,
+          notApplicable(
+            `request_uri_method è ${requestUriMethod}: la richiesta del Request Object via GET non si applica`,
+          ),
         );
         return;
       }
@@ -713,8 +726,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     let testSuccess = false;
     try {
       if (!fetchMetadataResult) {
-        log.warn(SKIPPING_RP_METADATA_MSG);
-        skip();
+        skip(SKIPPING_RP_METADATA_MSG);
         return;
       }
 
@@ -753,7 +765,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
 
   test(
     "RPR-10: Authorization request parameters match OpenID Credential Verifier metadata.",
-    { skip: shouldSkipTrustAnchorVerification },
+    skipWhen(shouldSkipTrustAnchorVerification, trustAnchorNotVerified),
     async ({ skip }) => {
       const log = baseLog.withTag("RPR-10");
 
@@ -924,8 +936,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     let testSuccess = false;
     try {
       if (!fetchMetadataResult) {
-        log.warn(SKIPPING_RP_METADATA_MSG);
-        skip();
+        skip(SKIPPING_RP_METADATA_MSG);
         return;
       }
 
@@ -1035,7 +1046,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     try {
       if (!isSameDeviceFlow) {
         log.warn(SKIPPING_CROSS_DEVICE_MSG);
-        skip();
+        skip(notConfigured(SKIPPING_CROSS_DEVICE_MSG));
         return;
       }
 
@@ -1078,7 +1089,10 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
 
   test(
     "RPR-23: Relying Party supports all credential formats declared in vp_formats_supported metadata.",
-    { skip: walletVersion === ItWalletSpecsVersion.V1_0 },
+    skipWhen(
+      walletVersion === ItWalletSpecsVersion.V1_0,
+      notInWalletVersion("V1_0", "vp_formats_supported"),
+    ),
     ({ skip }) => {
       const log = baseLog.withTag("RPR-23");
 
@@ -1091,8 +1105,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
       let testSuccess = false;
       try {
         if (!fetchMetadataResult) {
-          log.warn(SKIPPING_RP_METADATA_MSG);
-          skip();
+          skip(SKIPPING_RP_METADATA_MSG);
           return;
         }
 
@@ -1206,7 +1219,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     try {
       if (!isSameDeviceFlow) {
         log.warn(SKIPPING_CROSS_DEVICE_MSG);
-        skip();
+        skip(notConfigured(SKIPPING_CROSS_DEVICE_MSG));
         return;
       }
 
@@ -1527,7 +1540,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
       );
       if ("skipReason" in binding) {
         log.debug(`  ℹ ${binding.skipReason}`);
-        skip(binding.skipReason);
+        skip(notApplicable(binding.skipReason));
         return;
       }
 
@@ -1554,8 +1567,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     let testSuccess = false;
     try {
       if (!fetchMetadataResult) {
-        log.warn(SKIPPING_RP_METADATA_MSG);
-        skip();
+        skip(SKIPPING_RP_METADATA_MSG);
         return;
       }
 
@@ -1576,8 +1588,13 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
         log.debug(
           "  ℹ response_types_supported is not present; validation is not applicable",
         );
+        // 1.4.7 test plan RPR-82: "Verify that response_types_supported is set
+        // to vp_token when present"; relying-party-metadata.rst does not
+        // define the parameter for the Relying Party, so it is optional.
         skip(
-          "response_types_supported is not present; validation is not applicable",
+          notApplicable(
+            "response_types_supported non è presente: RPR-82 lo verifica solo se presente (il parametro è opzionale per il Relying Party in IT-Wallet 1.4.7)",
+          ),
         );
         return;
       }
@@ -1611,7 +1628,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
       // runs in both flows, so nothing is lost by skipping the whole test here.
       if (!isSameDeviceFlow) {
         log.warn(SKIPPING_CROSS_DEVICE_MSG);
-        skip();
+        skip(notConfigured(SKIPPING_CROSS_DEVICE_MSG));
         return;
       }
 
@@ -1665,8 +1682,10 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
   // A single run drives one engagement mode: `authorize_request_url` identifies one
   // Relying Party session, created for either the Same Device or the Cross Device Flow.
   // RPR-84 ("supports *both* flows") is therefore split into one leg per mode: each run
-  // asserts the declared flow and reports the other as skipped. Full RPR-84 coverage
-  // requires running the suite once with each `presentation.flow_type`.
+  // asserts the declared flow. The other leg is a requirement on every Relying Party
+  // that the run's presentation.flow_type disabled, so it is NOT_CONFIGURED, which
+  // blocks a complete verdict: a single-flow run is never complete. Full RPR-84
+  // coverage requires running the suite once with each `presentation.flow_type`.
   test("RPR-84a: Flow Support | Relying Party supports the Same Device Flow", ({
     skip,
   }) => {
@@ -1680,7 +1699,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     try {
       if (!isSameDeviceFlow) {
         log.warn(SKIPPING_CROSS_DEVICE_MSG);
-        skip();
+        skip(notConfigured(SKIPPING_CROSS_DEVICE_MSG));
         return;
       }
 
@@ -1716,7 +1735,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     try {
       if (isSameDeviceFlow) {
         log.warn(SKIPPING_SAME_DEVICE_MSG);
-        skip();
+        skip(notConfigured(SKIPPING_SAME_DEVICE_MSG));
         return;
       }
 
@@ -1779,8 +1798,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     let testSuccess = false;
     try {
       if (!fetchMetadataResult) {
-        log.warn(SKIPPING_RP_METADATA_MSG);
-        skip();
+        skip(SKIPPING_RP_METADATA_MSG);
         return;
       }
 
@@ -2306,8 +2324,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     let testSuccess = false;
     try {
       if (!fetchMetadataResult) {
-        log.warn(SKIPPING_RP_METADATA_MSG);
-        skip();
+        skip(SKIPPING_RP_METADATA_MSG);
         return;
       }
 
@@ -2368,7 +2385,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
     try {
       if (!isSameDeviceFlow) {
         log.warn(SKIPPING_CROSS_DEVICE_MSG);
-        skip();
+        skip(notConfigured(SKIPPING_CROSS_DEVICE_MSG));
         return;
       }
 

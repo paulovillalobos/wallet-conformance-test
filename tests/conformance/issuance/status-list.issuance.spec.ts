@@ -2,6 +2,7 @@
 
 import { defineIssuanceTest } from "#/config/test-metadata";
 import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
+import { notInWalletVersion } from "#/helpers/skip-notes";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import {
   Fetch,
@@ -15,6 +16,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { evaluateStatusRequirement, parseCredential } from "@/functions";
 import { fetchWithConfig } from "@/logic";
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
+import { skipWhen } from "@/report/check-notes";
 import { getCredentialResponseCredentials } from "@/step/issuance";
 import { Logger } from "@/types";
 
@@ -179,6 +181,11 @@ testConfigs.forEach((testConfig) => {
     const ioWalletSdkConfig: IoWalletSdkConfig = new IoWalletSdkConfig({
       itWalletSpecsVersion: orchestrator.getConfig().wallet.wallet_version,
     });
+    // IT-Wallet 1.0 has no OAuth Status List (it uses status assertions).
+    const statusListNotInV1_0 = skipWhen(
+      ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0),
+      notInWalletVersion("V1_0", "Status List (status.status_list)"),
+    );
 
     // One entry per issued credential, each with its own Status List Token
     let credentialContexts: CredentialStatusContext[] = [];
@@ -296,7 +303,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_175: OAuth Status List Support | Tool queries the Status List endpoint using uri from status.status_list",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_175");
         const DESCRIPTION =
@@ -339,7 +346,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_176: Digital Credential Index Allocation | idx in the credential is a valid position in the Status List byte array",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_176");
         const DESCRIPTION =
@@ -389,7 +396,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_177: Status List Token Cryptographic Format | Status List Token is a signed JWT with typ=statuslist+jwt",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_177");
         const DESCRIPTION =
@@ -444,7 +451,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_178: Status List Bit Configuration | bits per credential entry is one of {1, 2, 4, 8}",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_178");
         const DESCRIPTION =
@@ -484,7 +491,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_179: Status List Byte Array | byte array is non-empty and the credential index is assigned",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_179");
         const DESCRIPTION =
@@ -529,7 +536,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_180: Status List Status Values Setting | status at credential idx is VALID (0x00)",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_180");
         const DESCRIPTION =
@@ -568,7 +575,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_181: Status List Byte Array Compression | lst is DEFLATE/ZLIB compressed (RFC 1951/RFC 1950)",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_181");
         const DESCRIPTION =
@@ -609,7 +616,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_181a: Recommended Compression Level | decompressed data is valid and compression is present",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_181a");
         const DESCRIPTION =
@@ -652,7 +659,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_182: Status List Endpoint Availability | endpoint returns HTTP 2xx",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_182");
         const DESCRIPTION =
@@ -689,7 +696,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_183: Status List Status Values Definition | status values are within the spec-defined range",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_183");
         const DESCRIPTION =
@@ -747,7 +754,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_184: Status List Optional Additional States | additional state values do not exceed the bits-configured range",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_184");
         const DESCRIPTION =
@@ -795,7 +802,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_185: Status List Token Parameters | token contains required compliance-table claims (iss, sub, iat, status_list)",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_185");
         const DESCRIPTION =
@@ -854,7 +861,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_186: Recommended Status List Token Expiration | exp does not exceed iat + 86400 (24 h)",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_186");
         const DESCRIPTION =
@@ -893,7 +900,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_187: JSON-Encoded Status List Structure | status_list claim matches the compliance table",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_187");
         const DESCRIPTION =
@@ -946,7 +953,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_190: Status List Claim JSON Object Parameters | status.status_list in credential has valid idx and uri",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_190");
         const DESCRIPTION =
@@ -1004,7 +1011,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_191: Status List Endpoint Successful Response | HTTP 2xx and Content-Type: application/statuslist+jwt",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_191");
         const DESCRIPTION =
@@ -1045,7 +1052,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_192: HTTP Status List Response Content-Encoding | response uses gzip when HTTP compression is applied",
-      { skip: ioWalletSdkConfig.isVersion(ItWalletSpecsVersion.V1_0) },
+      statusListNotInV1_0,
       async () => {
         const log = baseLog.withTag("CI_192");
         const DESCRIPTION =

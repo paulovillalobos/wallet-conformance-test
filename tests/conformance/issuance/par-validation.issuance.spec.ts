@@ -20,6 +20,7 @@ import {
   withParOverrides,
   withSignJwtOverride,
 } from "#/helpers/par-validation-helpers";
+import { skippedInCi } from "#/helpers/skip-notes";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import {
   createPushedAuthorizationRequest,
@@ -42,6 +43,7 @@ import {
   signJwtCallback,
 } from "@/logic";
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
+import { skipWhen } from "@/report/check-notes";
 import { PushedAuthorizationRequestDefaultStep } from "@/step/issuance";
 import {
   PushedAuthorizationRequestResponse,
@@ -1169,7 +1171,7 @@ testConfigs.forEach((testConfig) => {
 
     test(
       "CI_045: PAR Response HTTP Status Code | Issuer returns an appropriate HTTP 4xx error status code for an invalid PAR request",
-      { skip: process.env.CI === "true" },
+      skipWhen(process.env.CI === "true", skippedInCi),
       async () => {
         const log = baseLog.withTag("CI_045");
         const DESCRIPTION =
