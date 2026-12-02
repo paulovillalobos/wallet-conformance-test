@@ -35,6 +35,27 @@ export function credentialFormatProblem(options: {
 }
 
 /**
+ * Fetches the Type Metadata Document of `vct` from the Credential Issuer's
+ * .well-known/type-metadata endpoint (credential-data-model.rst). The same
+ * Issuer has just answered the Credential Request, so a connection error
+ * here is its endpoint's, and the check fails.
+ */
+export async function fetchTypeMetadata(
+  fetcher: (url: string) => Promise<Response>,
+  credentialIssuer: string,
+  vct: string,
+): Promise<Response> {
+  const url = `${credentialIssuer}/.well-known/type-metadata?vct=${encodeURIComponent(vct)}`;
+  try {
+    return await fetcher(url);
+  } catch (error) {
+    throw new Error(
+      `The Credential Issuer's Type Metadata endpoint ${url} did not answer: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+/**
  * What is wrong with the notification_endpoint of the issuer metadata, or
  * undefined. IT-Wallet 1.4.7 credential-issuer-metadata.rst:
  * "notification_endpoint REQUIRED. It MUST be an HTTPs URL indicating the

@@ -1,5 +1,6 @@
 import {
   credentialFormatProblem,
+  fetchTypeMetadata,
   mdocFormats,
   notificationEndpointProblem,
   parseIssuedCredentials,
@@ -33,6 +34,20 @@ describe("credentialFormatProblem (CI_008)", () => {
   it("rejects a configuration with no format", () => {
     expect(problem(undefined)).toContain(
       "format is REQUIRED in credential_configurations_supported",
+    );
+  });
+});
+
+describe("Type Metadata (CI_121, CI_134, CI_134a, CI_135)", () => {
+  it("fails on a connection error of the Issuer's endpoint instead of skipping", async () => {
+    await expect(
+      fetchTypeMetadata(
+        () => Promise.reject(new Error("socket hang up")),
+        "https://issuer.example.org",
+        "urn:example:course:1",
+      ),
+    ).rejects.toThrow(
+      "Type Metadata endpoint https://issuer.example.org/.well-known/type-metadata?vct=urn%3Aexample%3Acourse%3A1 did not answer: socket hang up",
     );
   });
 });

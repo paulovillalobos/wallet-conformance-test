@@ -3,6 +3,7 @@
 import { defineIssuanceTest } from "#/config/test-metadata";
 import {
   type DataModelApplicability,
+  fetchTypeMetadata,
   parseIssuedCredentials,
   requireDataModelApplicability,
   resolveDataModelApplicability,
@@ -236,10 +237,13 @@ testConfigs.forEach((testConfig) => {
           expect(typeof vct, "vct must be a string").toBe("string");
           log.debug(`  vct: ${String(vct)}`);
 
-          const metadataUrl = `${credentialIssuer}/.well-known/type-metadata?vct=${encodeURIComponent(String(vct))}`;
-          log.debug(`  Fetching type metadata from: ${metadataUrl}`);
+          log.debug(`  Fetching type metadata for: ${String(vct)}`);
 
-          const response = await fetcher(metadataUrl);
+          const response = await fetchTypeMetadata(
+            fetcher,
+            credentialIssuer,
+            String(vct),
+          );
           if (response.status === 404) {
             skip(typeMetadataNotProvided);
             return;
@@ -1220,17 +1224,13 @@ testConfigs.forEach((testConfig) => {
             );
           }
 
-          const metadataUrl = `${credentialIssuer}/.well-known/type-metadata?vct=${encodeURIComponent(vct)}`;
-          log.debug(`  Fetching: ${metadataUrl}`);
+          log.debug(`  Fetching type metadata for: ${vct}`);
 
-          let response: Response;
-          try {
-            response = await fetcher(metadataUrl);
-          } catch (e) {
-            throw new Error(
-              `CI_134 failed: unable to fetch type metadata from ${metadataUrl} — ${e instanceof Error ? e.message : String(e)}`,
-            );
-          }
+          const response = await fetchTypeMetadata(
+            fetcher,
+            credentialIssuer,
+            vct,
+          );
 
           if (response.status === 404) {
             log.debug(
@@ -1305,28 +1305,21 @@ testConfigs.forEach((testConfig) => {
 
           // A 404 for the uppercased vct proves nothing when the Issuer
           // provides no Type Metadata at all.
-          const originalResponse = await fetcher(
-            `${credentialIssuer}/.well-known/type-metadata?vct=${encodeURIComponent(vct)}`,
+          const originalResponse = await fetchTypeMetadata(
+            fetcher,
+            credentialIssuer,
+            vct,
           );
           if (originalResponse.status === 404) {
             skip(typeMetadataNotProvided);
             return;
           }
 
-          const metadataUrl = `${credentialIssuer}/.well-known/type-metadata?vct=${encodeURIComponent(upperVct)}`;
-
-          let response: Response;
-          try {
-            response = await fetcher(metadataUrl);
-          } catch (e) {
-            log.debug(
-              `→ CI_134a skipped: network error — ${e instanceof Error ? e.message : String(e)}`,
-            );
-            skip(
-              `non raggiunto: errore di rete verso ${metadataUrl}: ${e instanceof Error ? e.message : String(e)}`,
-            );
-            return;
-          }
+          const response = await fetchTypeMetadata(
+            fetcher,
+            credentialIssuer,
+            upperVct,
+          );
 
           const body =
             response.status === 200
@@ -1398,20 +1391,11 @@ testConfigs.forEach((testConfig) => {
             );
           }
 
-          const metadataUrl = `${credentialIssuer}/.well-known/type-metadata?vct=${encodeURIComponent(vct)}`;
-
-          let response: Response;
-          try {
-            response = await fetcher(metadataUrl);
-          } catch (e) {
-            log.debug(
-              `→ CI_135 skipped: network error — ${e instanceof Error ? e.message : String(e)}`,
-            );
-            skip(
-              `non raggiunto: errore di rete verso ${metadataUrl}: ${e instanceof Error ? e.message : String(e)}`,
-            );
-            return;
-          }
+          const response = await fetchTypeMetadata(
+            fetcher,
+            credentialIssuer,
+            vct,
+          );
 
           if (response.status === 404) {
             log.debug(
