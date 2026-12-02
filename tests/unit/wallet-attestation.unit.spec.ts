@@ -312,6 +312,20 @@ describe("Wallet Attestation V1_3 Unit Test", () => {
       expect(entry).not.toContain("-----BEGIN");
     }
 
+    // V1_3: the OPTIONAL trust_chain carries the Wallet Provider's Entity
+    // Configuration and the local Trust Anchor's Subordinate Statement about it
+    const trustChain = jwt.protectedHeader.trust_chain as string[] | undefined;
+    expect(trustChain).toHaveLength(2);
+    expect(decodeJwt(trustChain?.[0] ?? "").sub).toBe(
+      resolveWalletProviderBaseUrl(walletV1_3),
+    );
+    expect(decodeJwt(trustChain?.[1] ?? "").iss).toBe(
+      resolveTrustAnchorBaseUrl(config.trust_anchor),
+    );
+    expect(decodeJwt(trustChain?.[1] ?? "").sub).toBe(
+      resolveWalletProviderBaseUrl(walletV1_3),
+    );
+
     // V1_3: aal / authenticatorAssuranceLevel MUST NOT be in payload
     expect((jwt.payload as Record<string, unknown>).aal).toBeUndefined();
 
@@ -424,6 +438,21 @@ describe("Wallet Attestation V1_4 Unit Test", () => {
       expect(typeof entry).toBe("string");
       expect(entry).not.toContain("-----BEGIN");
     }
+
+    // V1_4: the OPTIONAL trust_chain carries the Wallet Provider's Entity
+    // Configuration and the local Trust Anchor's Subordinate Statement about it
+    const trustChain = jwt.protectedHeader.trust_chain as string[] | undefined;
+    expect(trustChain).toHaveLength(2);
+    const [wpEntityConfig, taEntityStatement] = trustChain ?? [];
+    expect(decodeJwt(wpEntityConfig ?? "").sub).toBe(
+      resolveWalletProviderBaseUrl(walletV1_4),
+    );
+    expect(decodeJwt(taEntityStatement ?? "").iss).toBe(
+      resolveTrustAnchorBaseUrl(config.trust_anchor),
+    );
+    expect(decodeJwt(taEntityStatement ?? "").sub).toBe(
+      resolveWalletProviderBaseUrl(walletV1_4),
+    );
 
     // V1_4: aal / authenticatorAssuranceLevel MUST NOT be in payload
     expect((jwt.payload as Record<string, unknown>).aal).toBeUndefined();

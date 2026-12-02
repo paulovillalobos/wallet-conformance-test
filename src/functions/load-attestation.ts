@@ -127,6 +127,9 @@ const buildAttestationOptions = async (
       };
       return attestationOptions;
     }
+    // From 1.3 on trust_chain is OPTIONAL next to x5c, but the attestation
+    // SHOULD contain the Wallet Provider's Trust Chain
+    // (trust-infrastructure.rst), so 1.3 and 1.4 keep the 1.0 chain.
     case ItWalletSpecsVersion.V1_3: {
       const x5c = await loadWalletProviderCertificate(
         wallet,
@@ -135,7 +138,7 @@ const buildAttestationOptions = async (
       );
       const attestationOptions: WalletAttestationOptions = {
         ...commonOptions,
-        signer: { ...signerBase, method: "x5c", x5c },
+        signer: { ...signerBase, method: "x5c", trustChain, x5c },
       };
       return attestationOptions;
     }
@@ -148,7 +151,7 @@ const buildAttestationOptions = async (
       // IT-Wallet 1.4.6+ removed status from Wallet Instance Attestation.
       const attestationOptions: WalletAttestationOptions = {
         ...commonOptions,
-        signer: { ...signerBase, method: "x5c", x5c },
+        signer: { ...signerBase, method: "x5c", trustChain, x5c },
       };
       return attestationOptions;
     }

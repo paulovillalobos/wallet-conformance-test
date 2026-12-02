@@ -22,7 +22,7 @@ The issuance flow validates credential issuance conformance according to [Creden
 
 - **CI_009**: Inspects the `metadata` object inside the Entity Configuration and verifies that the `openid_credential_verifier` key is present. This sub-object is required when the Credential Issuer acts as a verifier during user authentication (i.e., when it requests a PID presentation from the Wallet Instance via OpenID4VP). Fails if the key is absent.
 
-- **CI_035**: Verifies that the Credential Issuer successfully evaluates the Wallet Provider's trust chain. It checks that the PAR request was accepted (indicating trust was established) and that the `trust_chain` embedded in the wallet attestation contains only non-expired JWTs.
+- **CI_035**: Not run; stored as `NOT_REACHED` (a limitation of the tool), so an issuance run cannot read "Conformità Completa". The test plan asks that the Credential Issuer evaluates the Wallet Provider's Trust Chain, but the Wallet Attestation also carries `x5c` (REQUIRED) and the Issuer may trust that certificate or resolve the chain from the federation endpoints itself: neither an accepted PAR nor a PAR refused for an altered `trust_chain` shows that the chain was evaluated. The tool's Wallet Attestation carries the `trust_chain` (the Wallet Provider's Entity Configuration and the local Trust Anchor's Subordinate Statement about it) in every version.
 
 - **CI_036**: Verifies that the Credential Issuer retrieves federation metadata via the `.well-known/openid-federation` endpoint. Confirms that metadata was discovered via the federation and that the entity statement contains `openid_credential_issuer` metadata.
 
