@@ -10,7 +10,9 @@ import {
   sdJwtFormatsFor,
   typeMetadataNotFoundProblem,
   typeMetadataUrl,
+  vctIntegrityProblem,
 } from "#/helpers/data-model-helpers";
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import { isNotApplicableNote, isNotConfiguredNote } from "@/report/check-notes";
@@ -109,6 +111,51 @@ describe("fetchTypeMetadataOfEach (CI_121, CI_134, CI_134a, CI_135)", () => {
       { vct: "a" },
     ]);
     expect(answer?.status).toBe(500);
+  });
+});
+
+describe("vctIntegrityProblem (CI_121)", () => {
+  const body = new TextEncoder().encode('{"vct":"urn:example:course:1"}');
+  const sri = (algorithm: string, data: Uint8Array = body) =>
+    `${algorithm}-${createHash(algorithm).update(data).digest("base64")}`;
+
+  it("accepts a document whose digest matches, with any of the three algorithms", () => {
+    for (const algorithm of ["sha256", "sha384", "sha512"]) {
+      expect(vctIntegrityProblem(sri(algorithm), body)).toBeUndefined();
+    }
+    expect(vctIntegrityProblem(undefined, body)).toBeUndefined();
+  });
+
+  it("fails a document that does not match", () => {
+    const other = new TextEncoder().encode("{}");
+    expect(vctIntegrityProblem(sri("sha256", other), body)).toContain(
+      "does not match vct#integrity",
+    );
+  });
+
+  it("decides on the strongest algorithm listed (W3C SRI §3.3.5)", () => {
+    const other = new TextEncoder().encode("{}");
+    expect(
+      vctIntegrityProblem(`${sri("sha256")} ${sri("sha512", other)}`, body),
+    ).toContain("its sha512 is");
+    expect(
+      vctIntegrityProblem(`${sri("sha256", other)} ${sri("sha384")}`, body),
+    ).toBeUndefined();
+  });
+
+  it("fails MD5 and SHA-1, and a value with no allowed algorithm", () => {
+    expect(
+      vctIntegrityProblem(`${sri("sha256")} ${sri("sha1")}`, body),
+    ).toContain("MD5 and SHA-1 MUST NOT be used");
+    expect(vctIntegrityProblem(sri("md5"), body)).toContain(
+      "MD5 and SHA-1 MUST NOT be used",
+    );
+    expect(vctIntegrityProblem("sha3-abc", body)).toContain(
+      "lists no sha256, sha384 or sha512 value",
+    );
+    expect(vctIntegrityProblem(42, body)).toContain(
+      "is not an integrity metadata string",
+    );
   });
 });
 

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { notApplicable } from "@/report/check-notes";
 
 // IT-Wallet 1.4.7 credential-issuer-metadata.rst, format: "The Digital
@@ -262,4 +264,54 @@ export function typeMetadataUrl(credentialIssuer: string, vct: string): string {
   const url = new URL("/.well-known/type-metadata", credentialIssuer);
   url.search = `?vct=${encodeURIComponent(vct)}`;
   return url.href;
+}
+
+const SRI_STRENGTH = ["sha256", "sha384", "sha512"];
+
+/**
+ * What is wrong with a Type Metadata Document against the vct#integrity of
+ * its credential, or undefined. credential-data-model.rst: "an "integrity
+ * metadata" string as defined in Section 3 of [W3C-SRI]. SHA-256, SHA-384
+ * and SHA-512 MUST be supported ... MD5 and SHA-1 MUST NOT be used. This
+ * claim MUST be verified according to Section 3.3.5 of [W3C-SRI]": the
+ * strongest algorithm listed decides, and one of its values must match the
+ * digest of the document as received.
+ *
+ * @param integrity - The vct#integrity claim, if any
+ * @param body - The Type Metadata Document as received
+ */
+export function vctIntegrityProblem(
+  integrity: unknown,
+  body: Uint8Array,
+): string | undefined {
+  if (integrity === undefined) return undefined;
+  if (typeof integrity !== "string") {
+    return `vct#integrity ${JSON.stringify(integrity)} is not an integrity metadata string (W3C SRI §3)`;
+  }
+  const hashes = integrity
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((token) => {
+      const [algorithm = "", value = ""] =
+        token.split("?")[0]?.split(/-(.*)/s) ?? [];
+      return { algorithm: algorithm.toLowerCase(), value };
+    });
+  const weak = hashes.filter(({ algorithm }) =>
+    ["md5", "sha1"].includes(algorithm),
+  );
+  if (weak.length > 0) {
+    return `vct#integrity uses ${weak.map((h) => h.algorithm).join(", ")}: MD5 and SHA-1 MUST NOT be used (credential-data-model.rst)`;
+  }
+  const strongest = SRI_STRENGTH.filter((algorithm) =>
+    hashes.some((h) => h.algorithm === algorithm),
+  ).at(-1);
+  if (!strongest) {
+    return `vct#integrity ${JSON.stringify(integrity)} lists no sha256, sha384 or sha512 value (credential-data-model.rst, W3C SRI §3)`;
+  }
+  const actual = createHash(strongest).update(body).digest("base64");
+  return hashes.some(
+    ({ algorithm, value }) => algorithm === strongest && value === actual,
+  )
+    ? undefined
+    : `The Type Metadata Document does not match vct#integrity: its ${strongest} is ${actual} (W3C SRI §3.3.5)`;
 }

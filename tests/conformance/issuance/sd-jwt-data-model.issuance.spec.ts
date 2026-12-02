@@ -10,6 +10,7 @@ import {
   resolveDataModelApplicability,
   sdJwtFormatsFor,
   type TypeMetadataAnswer,
+  vctIntegrityProblem,
 } from "#/helpers/data-model-helpers";
 import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
 import { useTestSummary } from "#/helpers/use-test-summary";
@@ -263,6 +264,10 @@ testConfigs.forEach((testConfig) => {
             body["vct"],
             "Type metadata vct must match credential vct",
           ).toBe(answer.vct);
+          expect(
+            vctIntegrityProblem(answer.payload["vct#integrity"], answer.body),
+            "The Type Metadata Document must match the credential's vct#integrity",
+          ).toBeUndefined();
         }
 
         testSuccess = true;
