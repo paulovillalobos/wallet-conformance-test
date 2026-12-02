@@ -10,6 +10,7 @@ import {
   resolveDataModelApplicability,
   sdJwtFormatsFor,
   type TypeMetadataAnswer,
+  vctCaseMatchingProblem,
   vctIntegrityProblem,
 } from "#/helpers/data-model-helpers";
 import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
@@ -1313,32 +1314,36 @@ testConfigs.forEach((testConfig) => {
           return;
         }
 
-        for (const { vct } of answers) {
+        for (const answer of answers) {
+          const { vct } = answer;
           const upperVct = vct.toUpperCase();
           log.debug(`  Original vct:  ${vct}`);
           log.debug(`  Uppercase vct: ${upperVct}`);
 
-          const response = await fetchTypeMetadata(
-            fetcher,
-            credentialIssuer,
-            upperVct,
-          );
+          // The original vct must be served first: an endpoint that fails
+          // for every vct would otherwise pass.
+          const response =
+            answer.status === 200
+              ? await fetchTypeMetadata(fetcher, credentialIssuer, upperVct)
+              : undefined;
 
           const body =
-            response.status === 200
+            response?.status === 200
               ? ((await response.json()) as Record<string, unknown>)
-              : null;
+              : undefined;
 
-          // Either the endpoint rejects the uppercased vct (non-200),
-          // or it returns 200 but with a vct that differs from the original
           expect(
-            response.status !== 200 || body?.["vct"] !== vct,
-            "When queried with an uppercased vct, the endpoint must either reject (non-200) or return a vct different from the original (case-sensitive matching required)",
-          ).toBe(true);
+            vctCaseMatchingProblem({
+              original: answer,
+              uppercased: { body, status: response?.status ?? 0 },
+              vct,
+            }),
+            "The endpoint must serve the original vct and either reject the uppercased one (non-200) or return a vct different from the original (case-sensitive matching required)",
+          ).toBeUndefined();
 
-          if (response.status !== 200) {
+          if (response?.status !== 200) {
             log.debug(
-              `  ✓ Endpoint correctly rejected uppercase vct with status ${response.status}`,
+              `  ✓ Endpoint correctly rejected uppercase vct with status ${response?.status}`,
             );
           } else {
             log.debug(

@@ -266,6 +266,33 @@ export function typeMetadataUrl(credentialIssuer: string, vct: string): string {
   return url.href;
 }
 
+/**
+ * What CI_134a finds wrong with the Type Metadata endpoint's answers for a
+ * vct and for the same vct uppercased, or undefined. Refusing the
+ * uppercased vct shows case-sensitive matching only when the endpoint
+ * serves the document of the original vct (200): an endpoint that answers
+ * 500 to both shows nothing. 1.4.7 test plan, CI_134a: "URN string
+ * literal matching is performed in a case-sensitive manner".
+ *
+ * @param options.original - The answer for the vct of the credential
+ * @param options.uppercased - The answer for the uppercased vct
+ * @param options.vct - The vct of the credential
+ */
+export function vctCaseMatchingProblem(options: {
+  original: { status: number };
+  uppercased: { body?: unknown; status: number };
+  vct: string;
+}): string | undefined {
+  const { original, uppercased, vct } = options;
+  if (original.status !== 200) {
+    return `The Type Metadata endpoint answered ${original.status} for vct ${vct}: without the document of the original vct, its answer for the uppercased vct says nothing about case-sensitive matching`;
+  }
+  const returnedVct = (uppercased.body as undefined | { vct?: unknown })?.vct;
+  return uppercased.status === 200 && returnedVct === vct
+    ? `The Type Metadata endpoint returned the document of ${vct} for the uppercased vct ${vct.toUpperCase()}: vct values MUST be matched case-sensitively`
+    : undefined;
+}
+
 const SRI_STRENGTH = ["sha256", "sha384", "sha512"];
 
 /**

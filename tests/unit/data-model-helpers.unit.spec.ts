@@ -10,6 +10,7 @@ import {
   sdJwtFormatsFor,
   typeMetadataNotFoundProblem,
   typeMetadataUrl,
+  vctCaseMatchingProblem,
   vctIntegrityProblem,
 } from "#/helpers/data-model-helpers";
 import { createHash } from "node:crypto";
@@ -111,6 +112,49 @@ describe("fetchTypeMetadataOfEach (CI_121, CI_134, CI_134a, CI_135)", () => {
       { vct: "a" },
     ]);
     expect(answer?.status).toBe(500);
+  });
+});
+
+describe("vctCaseMatchingProblem (CI_134a)", () => {
+  const vct = "urn:eudi:pid:it:1";
+
+  it("passes when the original vct is served and the uppercased one refused", () => {
+    expect(
+      vctCaseMatchingProblem({
+        original: { status: 200 },
+        uppercased: { status: 404 },
+        vct,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("fails when the original vct is not served, whatever the uppercased answer", () => {
+    for (const status of [500, 401, 403]) {
+      expect(
+        vctCaseMatchingProblem({
+          original: { status },
+          uppercased: { status },
+          vct,
+        }),
+      ).toContain(`answered ${status} for vct ${vct}`);
+    }
+  });
+
+  it("fails when the uppercased vct returns the original document", () => {
+    expect(
+      vctCaseMatchingProblem({
+        original: { status: 200 },
+        uppercased: { body: { vct }, status: 200 },
+        vct,
+      }),
+    ).toContain("case-sensitively");
+    expect(
+      vctCaseMatchingProblem({
+        original: { status: 200 },
+        uppercased: { body: { vct: vct.toUpperCase() }, status: 200 },
+        vct,
+      }),
+    ).toBeUndefined();
   });
 });
 
