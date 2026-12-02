@@ -35,6 +35,9 @@ const testConfig = await definePresentationTest("RedirectUriValidation");
 const SKIPPING_CROSS_DEVICE_MSG =
   "Skipping because the presentation session under test is a Cross Device Flow: the Relying Party MUST return redirect_uri only in the Same Device Flow. Set presentation.flow_type = same-device (or --presentation-flow-type same-device) to assert this requirement";
 
+const SAME_DEVICE_TEST_MSG =
+  "Skipping because the presentation session under test is a Cross Device Flow: RPR-59 is a Same Device Flow test (IT-Wallet 1.4.7 test plan). Set presentation.flow_type = same-device (or --presentation-flow-type same-device) to assert this requirement";
+
 describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () => {
   const orchestrator = new WalletPresentationOrchestratorFlow(testConfig);
   const baseLog = orchestrator.getLog();
@@ -114,10 +117,11 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
   function requireSameDeviceFlow(
     log: Logger,
     skip: (note?: string) => never,
+    reason = SKIPPING_CROSS_DEVICE_MSG,
   ): void {
     if (config.presentation.flow_type !== "same-device") {
-      log.warn(SKIPPING_CROSS_DEVICE_MSG);
-      skip(SKIPPING_CROSS_DEVICE_MSG);
+      log.warn(reason);
+      skip(reason);
     }
   }
 
@@ -870,6 +874,7 @@ describe(`[${testConfig.name}] Presentation Redirect URI Validation Tests`, () =
 
     let testSuccess = false;
     try {
+      requireSameDeviceFlow(log, skip, SAME_DEVICE_TEST_MSG);
       const session = await openSession(log, skip);
       log.info(
         "→ Posting a wallet cancellation Authorization Error Response to response_uri...",
