@@ -336,7 +336,7 @@ report
   )
   .option(
     "--with <run_id>",
-    "Combine a presentation run with the run of the other flow (same Relying Party, one same-device and one cross-device) in one report",
+    "Combine a presentation run with the run of the other flow (same Relying Party, trust_anchor.verify, report.entity_name, wallet version and tool version; one same-device and one cross-device) in one report",
   )
   .action(async (runId, format, options) => {
     const { reportCreate } = await import("@/report/commands/report-create");

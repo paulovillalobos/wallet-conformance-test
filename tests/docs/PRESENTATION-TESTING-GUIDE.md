@@ -191,7 +191,8 @@ wct report create <same_device_run_id> html --with <cross_device_run_id>
 
 The combined report is judged on the combined checks: each check that only one flow runs comes
 from the run of that flow (a failure the other run recorded for it is kept), and every other
-check gets the worse result of the two runs. See [Combining the Two Presentation Flows](../../README.md#combining-the-two-presentation-flows).
+check gets the worse result of the two runs. The two runs must have the same `trust_anchor.verify`,
+`report.entity_name`, wallet version and tool version. See [Combining the Two Presentation Flows](../../README.md#combining-the-two-presentation-flows).
 
 ---
 

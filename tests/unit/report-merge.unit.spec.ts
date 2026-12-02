@@ -1,11 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { readdirSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ConformanceCheck, ConformanceSession } from "@/report/types";
 
 import { reportCreate } from "@/report/commands/report-create";
-import { mergePresentationSessions } from "@/report/merge";
+import { mergePresentationSessions, singleFlowChecks } from "@/report/merge";
 import {
   appendCheck,
   closeSession,
@@ -68,6 +69,7 @@ function run(
     status: "INCOMPLETE",
     target: RP,
     toolVersion: "1.2.2",
+    trustAnchorVerify: true,
     walletVersion: "V1_4",
     ...overrides,
   };
@@ -195,7 +197,40 @@ describe("mergePresentationSessions", () => {
         run("same-device", { toolVersion: undefined }),
         run("cross-device"),
       ),
-    ).toThrow("wallet version or tool version");
+    ).toThrow("tool version or trust_anchor.verify");
+    expect(() =>
+      mergePresentationSessions(
+        run("same-device", { trustAnchorVerify: undefined }),
+        run("cross-device"),
+      ),
+    ).toThrow("tool version or trust_anchor.verify");
+  });
+
+  it("refuses runs with different trust_anchor.verify or organizations", () => {
+    expect(() =>
+      mergePresentationSessions(
+        run("same-device"),
+        run("cross-device", { trustAnchorVerify: false }),
+      ),
+    ).toThrow("different trust_anchor.verify settings (true and false)");
+    expect(() =>
+      mergePresentationSessions(
+        run("same-device", { organizationName: "Ente A" }),
+        run("cross-device", { organizationName: "Ente B" }),
+      ),
+    ).toThrow("different organizations or solutions");
+    expect(() =>
+      mergePresentationSessions(
+        run("same-device"),
+        run("cross-device", { entityName: "Another RP" }),
+      ),
+    ).toThrow("different organizations or solutions");
+    expect(
+      mergePresentationSessions(
+        run("same-device", { entityName: "-" }),
+        run("cross-device"),
+      ).checks.length,
+    ).toBeGreaterThan(0);
   });
 
   it("refuses runs of different IT-Wallet or tool versions", () => {
@@ -261,5 +296,195 @@ describe("wct report create --with", () => {
     );
     expect(process.exitCode).toBe(1);
     process.exitCode = undefined;
+  });
+});
+
+describe("single-flow checks", () => {
+  const PRESENTATION_SPECS = "tests/conformance/presentation";
+  // Skip conditions of one flow: a test that skips outside the Same Device
+  // Flow, or inside it.
+  const SAME_DEVICE_ONLY = [
+    /if \(\s*!isSameDeviceFlow\s*\)/,
+    /flow_type !== "same-device"/,
+    /skipWhen\(\s*!isSameDeviceFlow\b/,
+  ];
+  const CROSS_DEVICE_ONLY = [
+    /if \(\s*isSameDeviceFlow\s*\)/,
+    /flow_type !== "cross-device"/,
+    /skipWhen\(\s*isSameDeviceFlow\b/,
+  ];
+
+  // Index past the end of the string, template or regex literal at `start`.
+  function skipLiteral(source: string, start: number): number {
+    const quote = source[start];
+    let inClass = false;
+    for (let i = start + 1; i < source.length; i++) {
+      const c = source[i];
+      if (c === "\\") i++;
+      else if (quote === "`" && c === "$" && source[i + 1] === "{") {
+        i = closingIndex(source, i + 1);
+      } else if (quote === "/" && c === "[") inClass = true;
+      else if (quote === "/" && c === "]") inClass = false;
+      else if (c === quote && !inClass) return i + 1;
+    }
+    return source.length;
+  }
+
+  // Index of the bracket that closes the one at `open`.
+  function closingIndex(source: string, open: number): number {
+    let depth = 0;
+    for (let i = open; i < source.length; i++) {
+      const c = source[i] ?? "";
+      const next = source[i + 1];
+      if (c === "/" && next === "/") {
+        i = source.indexOf("\n", i);
+        if (i < 0) break;
+      } else if (c === "/" && next === "*") {
+        i = source.indexOf("*/", i) + 1;
+      } else if (
+        "\"'`".includes(c) ||
+        (c === "/" && /[(,=:[!&|?{};]\s*$/.test(source.slice(open, i)))
+      ) {
+        i = skipLiteral(source, i) - 1;
+      } else if ("([{".includes(c)) depth++;
+      else if (")]}".includes(c) && --depth === 0) return i;
+    }
+    return source.length;
+  }
+
+  // Each call of `pattern` (ending at its "(") with the text of the call.
+  function calls(source: string, pattern: RegExp) {
+    return [...source.matchAll(pattern)].map((match) => {
+      const open = match.index + match[0].indexOf("(");
+      return {
+        end: closingIndex(source, open),
+        match,
+        start: match.index,
+        text: source.slice(match.index, closingIndex(source, open) + 1),
+      };
+    });
+  }
+
+  // The flow guards of one spec file, in a test's own options or body, in a
+  // helper it calls (a function whose body has a guard, found to a fixed
+  // point), in a beforeEach of an enclosing describe, or in the options of
+  // an enclosing describe.
+  function guardedTests(source: string) {
+    const guards = {
+      crossDevice: [...CROSS_DEVICE_ONLY],
+      sameDevice: [...SAME_DEVICE_ONLY],
+    };
+    const helpers = calls(
+      source,
+      /(?:function\s+(\w+)\s*|const\s+(\w+)\s*=\s*(?:async\s*)?)\(/g,
+    ).map(({ end, match }) => {
+      const rest = source.slice(end + 1);
+      const arrow = /^\s*(?::[^=]*?)?=>\s*/.exec(rest);
+      const expressionBody =
+        arrow !== null && rest[arrow[0].length] !== "{"
+          ? rest.slice(
+              0,
+              rest.slice(arrow[0].length).search(/[;\n]/) + arrow[0].length,
+            )
+          : undefined;
+      return {
+        name: match[1] ?? match[2] ?? "",
+        text:
+          expressionBody === undefined
+            ? source.slice(
+                match.index,
+                closingIndex(source, source.indexOf("{", end)) + 1,
+              )
+            : source.slice(match.index, end + 1) + expressionBody,
+      };
+    });
+    for (let added = true; added; ) {
+      added = false;
+      for (const key of ["sameDevice", "crossDevice"] as const) {
+        for (const helper of helpers) {
+          const call = new RegExp(`\\b${helper.name}\\(`);
+          if (
+            !guards[key].some((g) => g.source === call.source) &&
+            guards[key].some((g) => g.test(helper.text))
+          ) {
+            guards[key].push(call);
+            added = true;
+          }
+        }
+      }
+    }
+
+    const tests = calls(
+      source,
+      /\b(?:test|it)(?:\.\w+)?\(\s*"(RPR-\d+[a-z]*):/g,
+    );
+    const describes = calls(source, /\bdescribe(?:\.\w+)?\(/g);
+    const hooks = calls(source, /\bbeforeEach\(/g);
+    const result = {
+      crossDevice: new Set<string>(),
+      sameDevice: new Set<string>(),
+    };
+    for (const test of tests) {
+      const enclosing = describes.filter(
+        (d) => d.start < test.start && test.end < d.end,
+      );
+      const texts = [
+        test.text,
+        ...enclosing.map((d) => d.text.slice(0, d.text.indexOf("=>"))),
+        ...hooks
+          .filter((h) =>
+            enclosing.some((d) => d.start < h.start && h.end < d.end),
+          )
+          .map((h) => h.text),
+      ];
+      for (const key of ["sameDevice", "crossDevice"] as const) {
+        if (texts.some((text) => guards[key].some((g) => g.test(text)))) {
+          result[key].add(test.match[1] ?? "");
+        }
+      }
+    }
+    return result;
+  }
+
+  it("match the flow guards of every presentation spec file", () => {
+    const files = readdirSync(PRESENTATION_SPECS).filter((file) =>
+      file.endsWith(".presentation.spec.ts"),
+    );
+    expect(files.length).toBeGreaterThan(0);
+    const guards = files.map((file) =>
+      guardedTests(readFileSync(`${PRESENTATION_SPECS}/${file}`, "utf-8")),
+    );
+    const union = (key: "crossDevice" | "sameDevice") =>
+      [...new Set(guards.flatMap((g) => [...g[key]]))].sort();
+
+    expect([...singleFlowChecks["same-device"]].sort()).toEqual(
+      union("sameDevice"),
+    );
+    expect([...singleFlowChecks["cross-device"]].sort()).toEqual(
+      union("crossDevice"),
+    );
+  });
+
+  it("finds a guard in a helper, in a beforeEach and in skipWhen", () => {
+    const source = `
+      function onlySameDevice(skip) {
+        if (config.presentation.flow_type !== "same-device") skip("x");
+      }
+      const viaHelper = () => onlySameDevice(skip);
+      describe("a", () => {
+        test("RPR-1: plain", () => { expect(")").toBe(")"); });
+        test("RPR-2: helper", () => { viaHelper(); });
+        test("RPR-3: options", skipWhen(isSameDeviceFlow, "n"), () => {});
+      });
+      describe("b", () => {
+        beforeEach(({ skip }) => { if (!isSameDeviceFlow) skip(); });
+        it("RPR-4: hook", () => { const r = /[(]/; });
+      });
+      test("RPR-5: outside", () => {});
+    `;
+    const { crossDevice, sameDevice } = guardedTests(source);
+
+    expect([...sameDevice].sort()).toEqual(["RPR-2", "RPR-4"]);
+    expect([...crossDevice]).toEqual(["RPR-3"]);
   });
 });

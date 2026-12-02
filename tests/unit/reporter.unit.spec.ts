@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   db: undefined as DatabaseSync | undefined,
   entityName: "",
   stepsMapping: {} as Record<string, string>,
+  trustAnchorVerify: false,
   walletVersion: "V1_4",
 }));
 
@@ -52,6 +53,7 @@ vi.mock("@/logic", async (importOriginal) => ({
     presentation: { flow_type: "same-device" },
     report: { entity_name: state.entityName },
     steps_mapping: { mapping: state.stepsMapping },
+    trust_anchor: { verify: state.trustAnchorVerify },
     wallet: { wallet_version: state.walletVersion },
   }),
 }));
@@ -470,6 +472,16 @@ describe("ConformanceReporter: organization under test", () => {
     expect(session?.declarations).toEqual([
       "issuance.credential_offer = unsupported",
     ]);
+  });
+
+  it("records trust_anchor.verify, which a combined report compares", async () => {
+    state.trustAnchorVerify = true;
+    const session = await run([
+      { name: "CI_001: ok", result: { state: "passed" } },
+    ]);
+    state.trustAnchorVerify = false;
+
+    expect(session?.trustAnchorVerify).toBe(true);
   });
 
   it("stores a run of another version than the 1.4.7 test plan as incomplete, not passed", async () => {

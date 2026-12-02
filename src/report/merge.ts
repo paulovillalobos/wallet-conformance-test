@@ -12,7 +12,7 @@ type FlowType = NonNullable<ConformanceSession["flowType"]>;
  * redirect-uri.presentation.spec.ts requireSameDeviceFlow). RPR-84 needs
  * both flows: RPR-84a is the Same Device leg, RPR-84b the Cross Device leg.
  */
-const singleFlowChecks: Record<FlowType, ReadonlySet<string>> = {
+export const singleFlowChecks: Record<FlowType, ReadonlySet<string>> = {
   "cross-device": new Set(["RPR-84b"]),
   "same-device": new Set([
     "RPR-01",
@@ -138,12 +138,28 @@ function assertMergeable(
       !session.flowType ||
       !session.target ||
       !session.walletVersion ||
-      !session.toolVersion
+      !session.toolVersion ||
+      session.trustAnchorVerify === undefined
     ) {
       throw new ReportMergeError(
-        `Run ${session.id} did not record its flow type, Relying Party, wallet version or tool version (run made with an older version of the tool?): it cannot be combined.`,
+        `Run ${session.id} did not record its flow type, Relying Party, wallet version, tool version or trust_anchor.verify (run made with an older version of the tool?): it cannot be combined.`,
       );
     }
+  }
+  if (first.trustAnchorVerify !== second.trustAnchorVerify) {
+    throw new ReportMergeError(
+      `The runs used different trust_anchor.verify settings (${String(first.trustAnchorVerify)} and ${String(second.trustAnchorVerify)}): they cannot be combined.`,
+    );
+  }
+  // "-": the run could not read the Relying Party's name.
+  const names = [first.entityName, second.entityName].filter((n) => n !== "-");
+  if (
+    first.organizationName !== second.organizationName ||
+    new Set(names).size > 1
+  ) {
+    throw new ReportMergeError(
+      `The runs name different organizations or solutions (${first.organizationName ?? "-"} / ${first.entityName} and ${second.organizationName ?? "-"} / ${second.entityName}): they cannot be combined.`,
+    );
   }
   if (first.walletVersion !== second.walletVersion) {
     throw new ReportMergeError(

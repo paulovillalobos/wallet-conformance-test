@@ -76,6 +76,7 @@ function initSchema(db: DatabaseSync): void {
     selection: "TEXT",
     target: "TEXT",
     tool_version: "TEXT",
+    trust_anchor_verify: "TEXT",
     wallet_version: "TEXT",
   });
 }

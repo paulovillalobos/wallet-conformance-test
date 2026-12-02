@@ -194,6 +194,7 @@ export class ConformanceReporter implements Reporter {
       startedAt: new Date().toISOString(),
       status: "OPEN",
       toolVersion: readPackageVersion(),
+      trustAnchorVerify: this.readTrustAnchorVerify(),
       walletVersion: this.readWalletVersion(),
     });
 
@@ -523,6 +524,14 @@ export class ConformanceReporter implements Reporter {
       return loadConfigWithHierarchy().steps_mapping?.mapping ?? {};
     } catch {
       return {};
+    }
+  }
+
+  private readTrustAnchorVerify(): boolean | undefined {
+    try {
+      return loadConfigWithHierarchy().trust_anchor.verify;
+    } catch {
+      return undefined;
     }
   }
 

@@ -37,6 +37,8 @@ export interface ConformanceSession {
   // Presentation: the Relying Party client_id.
   target?: string;
   toolVersion?: string;
+  // trust_anchor.verify of the run.
+  trustAnchorVerify?: boolean;
   walletVersion?: string;
 }
 

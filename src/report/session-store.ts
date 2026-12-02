@@ -42,6 +42,7 @@ interface SessionRow {
   status: "FAILED" | "INCOMPLETE" | "OPEN" | "PASSED";
   target: null | string;
   tool_version: null | string;
+  trust_anchor_verify: "false" | "true" | null;
   wallet_version: null | string;
 }
 
@@ -127,9 +128,10 @@ export function createSession(
         phase,
         status,
         tool_version,
+        trust_anchor_verify,
         wallet_version
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
   ).run(
     session.id,
@@ -143,6 +145,9 @@ export function createSession(
     session.phase,
     session.status,
     session.toolVersion ?? null,
+    session.trustAnchorVerify === undefined
+      ? null
+      : String(session.trustAnchorVerify),
     session.walletVersion ?? null,
   );
 }
@@ -187,7 +192,7 @@ export function getSession(
   const sessionRow = db
     .prepare(
       `
-        SELECT id, started_at, closed_at, credential_configuration_ids, declarations, entity_name, flow_type, offered_configuration_ids, organization_name, phase, selection, status, target, tool_version, wallet_version
+        SELECT id, started_at, closed_at, credential_configuration_ids, declarations, entity_name, flow_type, offered_configuration_ids, organization_name, phase, selection, status, target, tool_version, trust_anchor_verify, wallet_version
         FROM sessions
         WHERE id = ?
       `,
@@ -240,6 +245,10 @@ export function getSession(
     status: sessionRow.status,
     target: sessionRow.target ?? undefined,
     toolVersion: sessionRow.tool_version ?? undefined,
+    trustAnchorVerify:
+      sessionRow.trust_anchor_verify === null
+        ? undefined
+        : sessionRow.trust_anchor_verify === "true",
     walletVersion: sessionRow.wallet_version ?? undefined,
   };
 }
