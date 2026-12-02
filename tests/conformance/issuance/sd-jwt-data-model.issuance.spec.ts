@@ -8,6 +8,7 @@ import {
   requireDataModelApplicability,
   resolveDataModelApplicability,
   sdJwtFormatsFor,
+  typeMetadataNotFoundProblem,
 } from "#/helpers/data-model-helpers";
 import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
 import { useTestSummary } from "#/helpers/use-test-summary";
@@ -32,10 +33,22 @@ import {
 } from "@/step/issuance";
 
 // IT-Wallet 1.4.7 credential-data-model.rst: SD-JWT VC Digital Credentials
-// "MAY be provided along with a Type Metadata Document".
+// "MAY be provided along with a Type Metadata Document". A credential with
+// vct#integrity says it has one (typeMetadataNotFoundProblem).
 const typeMetadataNotProvided = notApplicable(
   "il .well-known/type-metadata risponde 404: il Type Metadata Document è OPZIONALE (MAY) in IT-Wallet 1.4.7 e il Credential Issuer non lo fornisce",
 );
+
+function skipWithoutTypeMetadata(
+  skip: (note: string) => void,
+  payload: Record<string, unknown>,
+): void {
+  expect(
+    typeMetadataNotFoundProblem(payload),
+    "A credential with vct#integrity needs its Type Metadata Document",
+  ).toBeUndefined();
+  skip(typeMetadataNotProvided);
+}
 
 // ---------------------------------------------------------------------------
 // Module-level test registration
@@ -245,7 +258,7 @@ testConfigs.forEach((testConfig) => {
             String(vct),
           );
           if (response.status === 404) {
-            skip(typeMetadataNotProvided);
+            skipWithoutTypeMetadata(skip, payload);
             return;
           }
           expect(
@@ -1236,7 +1249,7 @@ testConfigs.forEach((testConfig) => {
             log.debug(
               "→ CI_134 skipped: endpoint returned 404 (Type Metadata is optional)",
             );
-            skip(typeMetadataNotProvided);
+            skipWithoutTypeMetadata(skip, payload);
             return;
           }
 
@@ -1311,7 +1324,7 @@ testConfigs.forEach((testConfig) => {
             vct,
           );
           if (originalResponse.status === 404) {
-            skip(typeMetadataNotProvided);
+            skipWithoutTypeMetadata(skip, payload);
             return;
           }
 
@@ -1401,7 +1414,7 @@ testConfigs.forEach((testConfig) => {
             log.debug(
               "→ CI_135 skipped: endpoint returned 404 (Type Metadata is optional)",
             );
-            skip(typeMetadataNotProvided);
+            skipWithoutTypeMetadata(skip, payload);
             return;
           }
           // Only 404 says the Issuer does not provide the document; any

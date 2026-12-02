@@ -7,6 +7,7 @@ import {
   requireDataModelApplicability,
   resolveDataModelApplicability,
   sdJwtFormatsFor,
+  typeMetadataNotFoundProblem,
 } from "#/helpers/data-model-helpers";
 import { describe, expect, it, vi } from "vitest";
 
@@ -39,6 +40,18 @@ describe("credentialFormatProblem (CI_008)", () => {
 });
 
 describe("Type Metadata (CI_121, CI_134, CI_134a, CI_135)", () => {
+  it("takes a 404 for not provided only when the credential has no vct#integrity", () => {
+    expect(
+      typeMetadataNotFoundProblem({ vct: "urn:example:course:1" }),
+    ).toBeUndefined();
+    expect(
+      typeMetadataNotFoundProblem({
+        vct: "urn:example:course:1",
+        "vct#integrity": "sha256-abc",
+      }),
+    ).toContain("carries vct#integrity");
+  });
+
   it("fails on a connection error of the Issuer's endpoint instead of skipping", async () => {
     await expect(
       fetchTypeMetadata(

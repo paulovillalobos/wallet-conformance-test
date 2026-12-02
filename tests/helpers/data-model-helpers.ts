@@ -185,3 +185,20 @@ export function resolveDataModelApplicability(options: {
 export function sdJwtFormatsFor(walletVersion: string): string[] {
   return walletVersion === "V1_0" ? ["dc+sd-jwt", "vc+sd-jwt"] : ["dc+sd-jwt"];
 }
+
+/**
+ * Why a 404 of the Type Metadata endpoint fails the check, or undefined
+ * when it only means the document is not provided (MAY). A credential with
+ * vct#integrity binds a Type Metadata Document, and the claim "MUST be
+ * verified" (credential-data-model.rst), which a Wallet cannot do when the
+ * Issuer does not serve the document.
+ *
+ * @param payload - The SD-JWT VC payload
+ */
+export function typeMetadataNotFoundProblem(
+  payload: Record<string, unknown>,
+): string | undefined {
+  return payload["vct#integrity"] === undefined
+    ? undefined
+    : `The Type Metadata endpoint answered 404 for vct ${String(payload["vct"])}, but the credential carries vct#integrity, which binds a Type Metadata Document the Wallet MUST verify (credential-data-model.rst)`;
+}
