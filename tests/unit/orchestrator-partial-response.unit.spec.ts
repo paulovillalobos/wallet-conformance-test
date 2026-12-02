@@ -9,6 +9,7 @@
 
 import { IssuerTestConfiguration } from "#/config/issuance-test-configuration";
 import { PresentationTestConfiguration } from "#/config/presentation-test-configuration";
+import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
 import { ItWalletSpecsVersion } from "@pagopa/io-wallet-utils";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -17,6 +18,11 @@ import type { Config } from "@/types";
 
 import { loadConfigWithHierarchy, saveCredentialToDisk } from "@/logic";
 import { getAuthorizeRequestUrl } from "@/logic/authorization-request-url";
+import {
+  CredentialConfigurationError,
+  CredentialResponseBackupError,
+  ToolError,
+} from "@/orchestrator/errors";
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator/wallet-issuance-orchestrator-flow";
 import { WalletPresentationOrchestratorFlow } from "@/orchestrator/wallet-presentation-orchestrator-flow";
 
@@ -276,6 +282,40 @@ describe("WalletIssuanceOrchestratorFlow.issuance()", () => {
     expect(result.nonceResponse).toBeUndefined();
     expect(result.credentialResponse).toBeUndefined();
   });
+
+  test.each([
+    [
+      "ToolError",
+      new ToolError("Chromium did not start", "CHROMIUM_LAUNCH_FAILED"),
+    ],
+    [
+      "CredentialConfigurationError",
+      new CredentialConfigurationError("x", "unsupported_by_issuer", ["y"]),
+    ],
+    [
+      "CredentialResponseBackupError",
+      new CredentialResponseBackupError("notification_id", "write_file", "n"),
+    ],
+  ])(
+    "a %s survives issuance() and assertIssuanceFlowSuccess, so the report can tell it is not the target's",
+    async (name, error) => {
+      vi.spyOn(
+        // @ts-expect-error accessing private field for testing
+        orchestrator.fetchMetadataStep,
+        "run",
+      ).mockResolvedValue({ durationMs: 10, error, success: false });
+
+      const result = await orchestrator.issuance();
+
+      expect(() => assertIssuanceFlowSuccess(result)).toThrow(
+        expect.objectContaining({
+          cause: error,
+          message: `Issuance flow failed: ${error.message}`,
+          name,
+        }),
+      );
+    },
+  );
 
   test("step 2 failure — fetchMetadataResponse is populated, PAR response carries the error", async () => {
     // fetchMetadata succeeds with a minimal entity statement (no token_endpoint needed at this stage)

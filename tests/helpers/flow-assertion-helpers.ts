@@ -15,9 +15,7 @@ export function assertDeferredIssuanceFlowSuccess(
   success: true;
 } {
   if (!result.success) {
-    throw new Error(
-      `Deferred issuance flow failed: ${result.error?.message ?? "unknown error"}`,
-    );
+    throw flowFailure("Deferred issuance flow", result.error);
   }
 }
 
@@ -31,9 +29,7 @@ export function assertIssuanceFlowSuccess(
   success: true;
 } {
   if (!result.success) {
-    throw new Error(
-      `Issuance flow failed: ${result.error?.message ?? "unknown error"}`,
-    );
+    throw flowFailure("Issuance flow", result.error);
   }
 }
 
@@ -47,9 +43,7 @@ export function assertPresentationFlowSuccess(
   success: true;
 } {
   if (!result.success) {
-    throw new Error(
-      `Presentation flow failed: ${result.error?.message ?? "unknown error"}`,
-    );
+    throw flowFailure("Presentation flow", result.error);
   }
 }
 
@@ -63,8 +57,20 @@ export function assertReissuanceFlowSuccess(
   success: true;
 } {
   if (!result.success) {
-    throw new Error(
-      `Re-issuance flow failed: ${result.error?.message ?? "unknown error"}`,
-    );
+    throw flowFailure("Re-issuance flow", result.error);
   }
+}
+
+/**
+ * The error of a failed flow, with the original error's name and the
+ * original as cause: the report tells a tool or configuration error
+ * (ToolError, CredentialResponseBackupError, ...) from the target's by name.
+ */
+function flowFailure(flow: string, error: Error | undefined): Error {
+  const failure = new Error(
+    `${flow} failed: ${error?.message ?? "unknown error"}`,
+    { cause: error },
+  );
+  if (error) failure.name = error.name;
+  return failure;
 }
