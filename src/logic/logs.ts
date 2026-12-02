@@ -11,6 +11,11 @@ import { Logger, SetLogOptions } from "@/types";
 
 import { readPackageVersion } from "./config-loader";
 
+// Registered by tests/setup-logging.ts while Vitest runs the conformance
+// suites. Kept on globalThis because each built suite bundles its own copy of
+// this module.
+const SKIPPED_TEST_DETECTOR = Symbol.for("wct.isCurrentTestSkipped");
+
 /**
  * Creates a new logger instance with default settings.
  *
@@ -39,6 +44,16 @@ export function createQuietLogger(): Logger {
 }
 
 /**
+ * Lets the test runner tell `testCompleted` that the running test called
+ * `skip()`, so the result line of a skipped test reads skipped, not failed.
+ *
+ * @param detector Returns true while the running test is being skipped.
+ */
+export function setSkippedTestDetector(detector: () => boolean): void {
+  (globalThis as Record<symbol, unknown>)[SKIPPED_TEST_DETECTOR] = detector;
+}
+
+/**
  * Prints a compact step-progress line:
  *   [N/T] Step Name   ✅  Xms
  *
@@ -64,6 +79,13 @@ function flowStep(
   // Pad step name to 25 chars so columns align when names differ in length
   const paddedName = name.padEnd(25, " ");
   this.info(`${counter} ${paddedName} ${icon}  ${duration}`);
+}
+
+function isCurrentTestSkipped(): boolean {
+  const detector = (globalThis as Record<symbol, unknown>)[
+    SKIPPED_TEST_DETECTOR
+  ];
+  return typeof detector === "function" && detector() === true;
 }
 
 /**
@@ -185,6 +207,12 @@ function testCompleted(
   success: boolean,
   durationMs?: number,
 ) {
+  // A test that called skip() reaches its finally block with success false.
+  if (!success && isCurrentTestSkipped()) {
+    this.testSkipped(description);
+    return;
+  }
+
   const icon = success ? "✅" : "❌";
   const timing = durationMs !== undefined ? `   ${durationMs}ms` : "";
   this.info(`${icon}  ${description}${timing}`);

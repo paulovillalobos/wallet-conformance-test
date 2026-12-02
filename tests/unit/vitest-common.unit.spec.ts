@@ -113,6 +113,7 @@ describe("createTestConfig", () => {
     );
     expect(config.test?.setupFiles).toEqual([
       path.join(packageRoot, "tests/setup-tls.ts"),
+      path.join(packageRoot, "tests/setup-logging.ts"),
     ]);
   });
 });

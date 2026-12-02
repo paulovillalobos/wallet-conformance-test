@@ -27,6 +27,7 @@ const entryPoints = await Array.fromAsync(
     "tests/conformance/**/*.spec.ts",
     "tests/global-setup.ts",
     "tests/setup-tls.ts",
+    "tests/setup-logging.ts",
     "src/report/reporter.ts",
   ]),
 );

@@ -85,7 +85,10 @@ export function createTestConfig(testType) {
       hookTimeout: 300000,
       include: [includePattern],
       reporters: ["dot", new ConformanceReporter(testType)],
-      setupFiles: [path.join(testsRoot, `setup-tls.${testFileExtension}`)],
+      setupFiles: [
+        path.join(testsRoot, `setup-tls.${testFileExtension}`),
+        path.join(testsRoot, `setup-logging.${testFileExtension}`),
+      ],
     },
   });
 }
