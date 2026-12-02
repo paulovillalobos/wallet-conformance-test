@@ -13,6 +13,9 @@ RUN npm install -g pnpm@10.23.0 \
 
 COPY . .
 
+# bin/wct imports dist/cli.js, which is git-ignored and must be built here.
+RUN pnpm build
+
 # Make CLI executable
 RUN chmod +x ./bin/wct \
     && chmod +x ./docker-entrypoint.sh \
