@@ -36,16 +36,16 @@ export function credentialFormatProblem(options: {
 
 /**
  * Fetches the Type Metadata Document of `vct` from the Credential Issuer's
- * .well-known/type-metadata endpoint (credential-data-model.rst). The same
- * Issuer has just answered the Credential Request, so a connection error
- * here is its endpoint's, and the check fails.
+ * .well-known/type-metadata endpoint (typeMetadataUrl). The same Issuer has
+ * just answered the Credential Request, so a connection error here is its
+ * endpoint's, and the check fails.
  */
 export async function fetchTypeMetadata(
   fetcher: (url: string) => Promise<Response>,
   credentialIssuer: string,
   vct: string,
 ): Promise<Response> {
-  const url = `${credentialIssuer}/.well-known/type-metadata?vct=${encodeURIComponent(vct)}`;
+  const url = typeMetadataUrl(credentialIssuer, vct);
   try {
     return await fetcher(url);
   } catch (error) {
@@ -201,4 +201,19 @@ export function typeMetadataNotFoundProblem(
   return payload["vct#integrity"] === undefined
     ? undefined
     : `The Type Metadata endpoint answered 404 for vct ${String(payload["vct"])}, but the credential carries vct#integrity, which binds a Type Metadata Document the Wallet MUST verify (credential-data-model.rst)`;
+}
+
+/**
+ * The Type Metadata endpoint of `vct`. credential-data-model.rst: it "MUST
+ * have the following format:
+ * https://{Credential Issuer Domain}/.well-known/type-metadata", so it sits
+ * at the origin of the Credential Issuer Identifier, whatever its path.
+ *
+ * @param credentialIssuer - The Credential Issuer Identifier
+ * @param vct - The vct of the credential
+ */
+export function typeMetadataUrl(credentialIssuer: string, vct: string): string {
+  const url = new URL("/.well-known/type-metadata", credentialIssuer);
+  url.search = `?vct=${encodeURIComponent(vct)}`;
+  return url.href;
 }

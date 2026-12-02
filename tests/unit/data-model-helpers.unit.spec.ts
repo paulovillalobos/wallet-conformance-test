@@ -8,6 +8,7 @@ import {
   resolveDataModelApplicability,
   sdJwtFormatsFor,
   typeMetadataNotFoundProblem,
+  typeMetadataUrl,
 } from "#/helpers/data-model-helpers";
 import { describe, expect, it, vi } from "vitest";
 
@@ -61,6 +62,30 @@ describe("Type Metadata (CI_121, CI_134, CI_134a, CI_135)", () => {
       ),
     ).rejects.toThrow(
       "Type Metadata endpoint https://issuer.example.org/.well-known/type-metadata?vct=urn%3Aexample%3Acourse%3A1 did not answer: socket hang up",
+    );
+  });
+});
+
+describe("typeMetadataUrl", () => {
+  it.each([
+    "https://issuer.example.org",
+    "https://issuer.example.org/",
+    "https://issuer.example.org/tenant/a",
+    "https://issuer.example.org/tenant/a/",
+  ])("puts the endpoint at the origin of %s", (credentialIssuer) => {
+    expect(typeMetadataUrl(credentialIssuer, "urn:eudi:pid:it:1")).toBe(
+      "https://issuer.example.org/.well-known/type-metadata?vct=urn%3Aeudi%3Apid%3Ait%3A1",
+    );
+  });
+
+  it("keeps a port and encodes an https vct", () => {
+    expect(
+      typeMetadataUrl(
+        "https://issuer.example.org:8443/x",
+        "https://issuer.example.org/vct/course?v=1",
+      ),
+    ).toBe(
+      "https://issuer.example.org:8443/.well-known/type-metadata?vct=https%3A%2F%2Fissuer.example.org%2Fvct%2Fcourse%3Fv%3D1",
     );
   });
 });
