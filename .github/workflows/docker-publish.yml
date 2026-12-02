@@ -7,14 +7,18 @@ on:
       - main
     paths:
       - 'Dockerfile'
+      - '.dockerignore'
+      - 'docker-entrypoint.sh'
       - '.github/workflows/docker-publish.yml'
+      - 'scripts/**'
       - 'src/**'
       - 'tests/**'
       - 'bin/**'
-      - 'config.ini'
+      - 'config.example.ini'
       - 'package.json'
       - 'pnpm-lock.yaml'
-      - 'vitest.**ts'
+      - 'tsconfig.json'
+      - 'vitest.*'
 
 
 concurrency:
@@ -25,7 +29,9 @@ jobs:
 
   # The image uses Alpine's chromium package, which is not pinned and can be
   # another major than the Chrome Puppeteer expects (src/logic/chromium-version.ts).
-  # Render one PDF report inside the image before publishing it.
+  # Render one PDF report inside the image before publishing it. The job builds
+  # for the runner's platform only (linux/amd64): the linux/arm64 image is
+  # published without this check.
   pdf-smoke:
     name: PDF Report Smoke Test
     runs-on: ubuntu-latest
