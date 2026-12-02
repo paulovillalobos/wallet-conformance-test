@@ -9,6 +9,7 @@ import {
   resolveDataModelApplicability,
 } from "#/helpers/data-model-helpers";
 import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
+import { skipWhenDeferred } from "#/helpers/skip-notes";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import { X509Certificate } from "@peculiar/x509";
 import cbor from "cbor";
@@ -75,6 +76,7 @@ testConfigs.forEach((testConfig) => {
       skip: (note?: string) => never,
     ): Promise<{ raw: Buffer }[]> {
       requireDataModelApplicability(applicability, skip);
+      skipWhenDeferred(credentialResponse.response, skip);
       return parseIssuedCredentials(
         getCredentialResponseCredentials(credentialResponse.response).map(
           ({ credential }) => credential,

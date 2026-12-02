@@ -1,4 +1,8 @@
 import { notApplicable, notConfigured, skipWhen } from "@/report/check-notes";
+import {
+  type CredentialRequestExecuteResponse,
+  getCredentialResponseTransactionId,
+} from "@/step/issuance";
 
 // Skip notes shared by the conformance suites (src/report/check-notes.ts).
 
@@ -41,6 +45,16 @@ export function credentialOfferSkip(issuance: {
 }
 
 /**
+ * A Credential Response with a transaction_id (deferred issuance) carries
+ * no credential: the checks of the issued credential are not reached.
+ *
+ * @param transactionId - The transaction_id of the Credential Response
+ */
+export function deferredCredentialNote(transactionId: string): string {
+  return `non raggiunto: il Credential Issuer ha risposto con un transaction_id (${transactionId}, emissione differita), quindi la Credential Response non contiene la credenziale da verificare`;
+}
+
+/**
  * A requirement IT-Wallet sets for one kind of credential only.
  *
  * @param configurationId - The credential configuration under test
@@ -70,4 +84,19 @@ export function notInWalletVersion(
   return notApplicable(
     `${requirement}: non previsto da IT-Wallet ${version.replace("V", "").replace("_", ".")}`,
   );
+}
+
+/**
+ * Skips a check of the issued credential, with deferredCredentialNote,
+ * when the Credential Response is deferred, before the check parses it.
+ *
+ * @param response - The Credential Response
+ * @param skip - The test context's skip
+ */
+export function skipWhenDeferred(
+  response: CredentialRequestExecuteResponse | undefined,
+  skip: (note: string) => void,
+): void {
+  const transactionId = getCredentialResponseTransactionId(response);
+  if (transactionId) skip(deferredCredentialNote(transactionId));
 }

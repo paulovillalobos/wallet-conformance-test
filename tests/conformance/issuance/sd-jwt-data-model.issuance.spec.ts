@@ -14,6 +14,7 @@ import {
   vctIntegrityProblem,
 } from "#/helpers/data-model-helpers";
 import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
+import { skipWhenDeferred } from "#/helpers/skip-notes";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import {
   IoWalletSdkConfig,
@@ -133,6 +134,7 @@ testConfigs.forEach((testConfig) => {
       skip: (note?: string) => never,
     ): Promise<string[]> {
       requireDataModelApplicability(applicability, skip);
+      skipWhenDeferred(credentialResponse.response, skip);
       return parseIssuedCredentials(
         getCredentialResponseCredentials(credentialResponse.response).map(
           ({ credential }) => credential,

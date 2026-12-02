@@ -17,6 +17,7 @@ import { fetchTrustedSubordinateStatement } from "#/helpers/shared-helpers";
 import {
   credentialOfferNotConfigured,
   credentialOfferSkip,
+  deferredCredentialNote,
   notForCredential,
   notInWalletVersion,
   skippedInCi,
@@ -82,8 +83,6 @@ testConfigs.forEach((testConfig) => {
     });
     const shouldSkipTrustAnchorVerification =
       orchestrator.getConfig().trust_anchor.verify === false;
-    const deferredCredentialNote = (transactionId: string) =>
-      `non raggiunto: il Credential Issuer ha risposto con un transaction_id (${transactionId}, emissione differita), quindi la Credential Response non contiene la credenziale da verificare`;
     const notificationNote = () =>
       notificationSkipNote({
         endpointRequired: sdkConfig.isVersion(ItWalletSpecsVersion.V1_4),

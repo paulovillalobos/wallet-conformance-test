@@ -9,7 +9,7 @@ import {
   pidVctProblem,
   resolveCredentialType,
 } from "#/helpers/pid-helpers";
-import { notForCredential } from "#/helpers/skip-notes";
+import { notForCredential, skipWhenDeferred } from "#/helpers/skip-notes";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import {
   IoWalletSdkConfig,
@@ -116,6 +116,7 @@ testConfigs.forEach((testConfig) => {
       skip,
     }) => {
       skipUnlessKind(skip, ["pid"], "del PID (non dell'IT-Wallet ID)");
+      skipWhenDeferred(credentialResponse.response, skip);
       const log = baseLog.withTag("CI_051");
       const DESCRIPTION =
         "PID Provider successfully performs User authentication based on CieID scheme with LoAHigh (CIE L3)";
@@ -167,6 +168,7 @@ testConfigs.forEach((testConfig) => {
         "del PID o dell'IT-Wallet ID",
       );
       sdJwtOnly(skip);
+      skipWhenDeferred(credentialResponse.response, skip);
       const log = baseLog.withTag("CI_117");
       const DESCRIPTION =
         "Italian PID contains all mandatory user attributes as SD disclosures and required metadata claims";
@@ -246,6 +248,7 @@ testConfigs.forEach((testConfig) => {
         "del PID o dell'IT-Wallet ID",
       );
       sdJwtOnly(skip);
+      skipWhenDeferred(credentialResponse.response, skip);
       const log = baseLog.withTag("CI_136");
       const DESCRIPTION =
         "Italian PID contains all mandatory user attributes as SD disclosures and required metadata claims";

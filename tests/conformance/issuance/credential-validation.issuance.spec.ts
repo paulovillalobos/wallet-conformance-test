@@ -26,6 +26,7 @@ import {
   withWrongHtuDPoP,
   withWrongTypDPoP,
 } from "#/helpers/credential-validation-helpers";
+import { skipWhenDeferred } from "#/helpers/skip-notes";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import { createTokenDPoP } from "@pagopa/io-wallet-oauth2";
 import {
@@ -767,7 +768,9 @@ testConfigs.forEach((testConfig) => {
     // Supports both dc+sd-jwt and mso_mdoc credential formats.
     // -----------------------------------------------------------------------
 
-    test("CI_079: Credential Registration | Issued credential references a valid status list entry initialized as valid", async () => {
+    test("CI_079: Credential Registration | Issued credential references a valid status list entry initialized as valid", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_079");
       const DESCRIPTION =
         "Issuer correctly issued credential with status list entry";
@@ -788,6 +791,7 @@ testConfigs.forEach((testConfig) => {
 
         log.debug("→ Validating credential was successfully issued...");
         expect(result.success).toBe(true);
+        skipWhenDeferred(result.response, skip);
 
         const credentials = getCredentialResponseCredentials(result.response);
         expect(credentials?.length).toBeGreaterThan(0);
@@ -893,7 +897,9 @@ testConfigs.forEach((testConfig) => {
     // CI_080 — Recommended Fresh Cryptographic Key Generation
     // -----------------------------------------------------------------------
 
-    test("CI_080: Fresh Cryptographic Key | Each credential request uses a freshly generated key pair, distinct from the wallet attestation key and from keys used in prior requests", async () => {
+    test("CI_080: Fresh Cryptographic Key | Each credential request uses a freshly generated key pair, distinct from the wallet attestation key and from keys used in prior requests", async ({
+      skip,
+    }) => {
       const log = baseLog.withTag("CI_080");
       const DESCRIPTION =
         "Credential requests use fresh key pairs distinct from the wallet attestation key";
@@ -932,6 +938,8 @@ testConfigs.forEach((testConfig) => {
         expect(result2.success, "Second credential request must succeed").toBe(
           true,
         );
+        skipWhenDeferred(result1.response, skip);
+        skipWhenDeferred(result2.response, skip);
 
         const credKeys1 =
           result1.response?.credentialKeyPairs.map(

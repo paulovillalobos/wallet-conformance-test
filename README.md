@@ -551,7 +551,7 @@ The state each test that does not run gets:
   - A tool or configuration problem (`ToolError`): Chromium does not start, the callback port is taken, the headless authorization stays at the login form of the demo IdP, or of an IdP that refuses the demo credentials because `CONFIG_IDP_PASSWORD` is not set (any other login form that does not go through, including an IdP that refuses the credentials the operator set, is the target's, `ERROR`), the configuration is invalid; also a missing backup file for `notification_id_reissuance` or `transaction_id_deferred`. This holds for a test, a suite setup or a spec file that fails while loading.
   - `trust_anchor.verify = true` with no Trust Anchor in `trust.federation_trust_anchors`.
   - RPR-01, RPR-03, RPR-09, RPR-13, RPR-23, RPR-82, RPR-85, RPR-95 for a Relying Party whose `client_id` uses `x509_hash`: they read federation metadata, while 1.4.7 conveys it in `client_metadata` (set `presentation.verifier` if the Relying Party also publishes federation metadata).
-  - Checks that need the credential when the Issuer answered with a `transaction_id`.
+  - Checks that need the credential when the Issuer answered with a `transaction_id`: CI_014, CI_084 and CI_118 of the happy flow, CI_079 and CI_080, and the SD-JWT VC, mdoc and PID checks of the issued credential, which skip before parsing it.
   - CI_088b, CI_161a: a `notification_id` but no `notification_endpoint`, or no `notification_endpoint` in 1.4.7 (the reason says which).
   - CI_117, CI_136 for an mdoc PID (they read SD-JWT VC only).
   - CI_051, CI_117, CI_136 for a configuration with the PID's core claims (names, birth date and place, nationalities) but neither a PID type nor the PID scope: the tool cannot tell whether it is a PID.

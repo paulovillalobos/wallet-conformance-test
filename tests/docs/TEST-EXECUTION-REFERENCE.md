@@ -190,7 +190,7 @@ These are negative tests that verify the token endpoint enforces all required va
 
 - **CI_078b**: Rewinds the system clock 6 minutes before building the credential proof JWT, producing an `iat` claim 6 minutes in the past (beyond the assumed 5-minute tolerance window). Verifies that the issuer rejects stale proofs.
 
-- **CI_079**: Runs a successful credential request and inspects each issued SD-JWT VC or mdoc-CBOR credential. For IT Wallet 1.4, it requires `status` only when the credential's technical validity period exceeds 24 hours; status is optional for short-lived credentials. Whenever present, it validates `status.status_list` has an integer `idx` and string `uri`. For versions 1.3 and 1.0, it retains the existing required `status.status_list` and `status.status_assertion.credential_hash_alg` validation, respectively.
+- **CI_079**: Runs a successful credential request and inspects each issued SD-JWT VC or mdoc-CBOR credential. For IT Wallet 1.4, it requires `status` only when the credential's technical validity period exceeds 24 hours; status is optional for short-lived credentials. Whenever present, it validates `status.status_list` has an integer `idx` and string `uri`. For versions 1.3 and 1.0, it retains the existing required `status.status_list` and `status.status_assertion.credential_hash_alg` validation, respectively. Not reached when the Issuer answers with a `transaction_id`.
 
 - **CI_083a**: Sends a credential request whose JWT proof, correctly signed by the credential key, has `aud` set to the Credential Endpoint instead of the Credential Issuer Identifier. Verifies that the issuer checks the proof audience (OpenID4VCI 1.0 Appendix F.1 and F.4) rather than accepting any of its own URLs.
 
