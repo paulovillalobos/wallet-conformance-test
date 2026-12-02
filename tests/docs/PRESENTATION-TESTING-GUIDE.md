@@ -185,9 +185,9 @@ against the same Relying Party, and combining the two runs in one report:
 wct report create <same_device_run_id> html --with <cross_device_run_id>
 ```
 
-The combined report takes each check that only one flow runs from the run of that flow, and
-gives every other check the worse result of the two runs; it reads "Conformità Completa" only
-when each run is complete. See [Combining the Two Presentation Flows](../../README.md#combining-the-two-presentation-flows).
+The combined report is judged on the combined checks: each check that only one flow runs comes
+from the run of that flow (a failure the other run recorded for it is kept), and every other
+check gets the worse result of the two runs. See [Combining the Two Presentation Flows](../../README.md#combining-the-two-presentation-flows).
 
 ---
 

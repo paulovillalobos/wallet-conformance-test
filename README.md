@@ -236,7 +236,7 @@ The `wallet_version` setting (under the `[wallet]` section) controls which versi
 | ------ | -------------------------------------------------------------------------------------------------- |
 | `V1_0` | Targets the 1.0.x [specification](https://italia.github.io/eid-wallet-it-docs/releases/1.0.2/en/). |
 | `V1_3` | Targets the 1.3.x [specification](https://italia.github.io/eid-wallet-it-docs/releases/1.3.3/en/). |
-| `V1_4` | Targets the 1.4.x [specification](https://italia.github.io/eid-wallet-it-docs/releases/1.4.3/en/). |
+| `V1_4` | Targets the 1.4.x [specification](https://italia.github.io/eid-wallet-it-docs/releases/1.4.7/en/). |
 
 Set it in your `config.ini`:
 
@@ -488,12 +488,7 @@ wct test:presentation --presentation-authorize-script ./authorize.js
 
 #### Test Reports
 
-Upon completion of a test suite, the tool generates a comprehensive report (e.g., an HTML file) summarizing the results. The report will clearly detail:
-
-- Success Cases: Tests that passed validation.
-- Failure Cases: Tests that failed, with details to help identify the root cause.
-- Non-Executable Cases: Tests that were skipped and why.
-- Additional Data: Verbose logs and other debugging information.
+Every run stores its results in `data/wct.db`; the console shows the run ID at the end. `wct report create <run_id|latest> html|pdf` renders a report of a stored run, with each check in one of six states: `PASS`, `FAIL`, `ERROR` (its suite setup failed on the target's answer; counts as failed), `NOT_REACHED`, `NOT_CONFIGURED` and `NOT_APPLICABLE`, each with its reason. See [Reports](#-reports).
 
 ## 📊 Reports
 
@@ -514,21 +509,56 @@ The built-in `ConformanceReporter` (a Vitest reporter) hooks into each test run 
 
 Errors that no single test carries are stored too, so that they cannot leave a run looking complete: a spec file that throws while it is loaded, or a hook (`afterAll`, `afterEach`, a top-level `beforeAll`) that throws after its tests ran, is stored as `ERROR` under the file or suite name (`NOT_REACHED` when the error comes from the tool or the configuration); an unhandled error, or a run Vitest ends as failed with no failed test, is stored as `NOT_REACHED` under `ESECUZIONE`.
 
-"Conformità Completa" means that every check IT-Wallet requires of this target was executed and passed. A check may stay out of it only when the target legitimately does not use an OPTIONAL feature: that is `NOT_APPLICABLE`. Every other check that did not run (`NOT_REACHED`, `NOT_CONFIGURED`) blocks it, whatever the reason.
+"Conformità Completa" means that every check this tool implements for IT-Wallet 1.4.7 ran and passed. The tool implements only part of the 1.4.7 test plans, so the report states the coverage next to the verdict, for example "Conformità Completa (controlli implementati: 156 di 233 del piano di test 1.4.7)", and lists the test plan ids it does not implement; those ids are informative and do not change the verdict. A check may stay out of a complete verdict only when the target legitimately does not use an OPTIONAL feature: that is `NOT_APPLICABLE`. Every other check that did not run (`NOT_REACHED`, `NOT_CONFIGURED`) blocks it, whatever the reason. The rules are in `src/report/verdict.ts`.
 
-Each run is identified by a UUID and carries an overall status (`PASSED`, `FAILED`, or `INCOMPLETE`): any `FAIL` or `ERROR` makes it `FAILED`; otherwise any `NOT_REACHED` or `NOT_CONFIGURED`, no passed test, or a partial selection makes it `INCOMPLETE`; only a run with nothing left out but `NOT_APPLICABLE` tests is `PASSED`.
+Each run is identified by a UUID and carries an overall status (`PASSED`, `FAILED`, or `INCOMPLETE`): any `FAIL` or `ERROR` makes it `FAILED`; otherwise any `NOT_REACHED` or `NOT_CONFIGURED`, no passed test, or a partial run makes it `INCOMPLETE`; only a run with nothing left out but `NOT_APPLICABLE` tests is `PASSED`. A run stays `OPEN` until Vitest ends it.
 
-A run is partial when its tests were filtered (a test name filter `-t`, `.only` in a spec, `--tests` or file arguments), when it did not run every spec file the package ships for its flow (also through `tests_dir` / `CONFIG_ISSUANCE_TESTS_DIR` / `CONFIG_PRESENTATION_TESTS_DIR`), when `tests_dir` or `steps_mapping` (`CONFIG_STEPS_MAPPING`) replace the packaged suites or steps, or when Vitest interrupted it. The report then reads "Verifica parziale" and names what was left out or overridden, and tests a selection skipped are not recorded as checks. A failure in a partial run still reads "Non conforme".
+A run is partial when:
 
-In the report the compliance rate is `PASS / (PASS + FAIL + ERROR)`, rounded down, and reads `n/d` when there is none of them; an `ERROR` counts as failed, so a run whose suites errored cannot read 100%. `NOT_REACHED`, `NOT_CONFIGURED` and `NOT_APPLICABLE` tests are counted and listed separately. The overall state is, first match wins: "Non conforme" with any `FAIL` or `ERROR`; "Verifica parziale" for a partial run; "Conformità Completa" as above; otherwise "Verifica Incompleta".
+- its tests were filtered (a test name filter `-t`, `.only` in a spec, `--tests` or file arguments), and tests a selection skipped are not recorded as checks;
+- it did not run every spec file the package ships for its flow (also through `tests_dir` / `CONFIG_ISSUANCE_TESTS_DIR` / `CONFIG_PRESENTATION_TESTS_DIR`);
+- `tests_dir` or `steps_mapping` (`CONFIG_STEPS_MAPPING`) replace the packaged suites or steps;
+- the Credential Issuer offers credential configurations that `credential_types` leaves out (the report lists them);
+- Vitest interrupted it.
 
-Which state a test that does not run gets:
+The report then reads "Verifica Parziale" and names what was left out or overridden. A report made from a run that is still `OPEN` (killed, or still running) reads "Verifica Parziale" too and says that the run did not finish.
 
-- `NOT_CONFIGURED` (blocks "Conformità Completa"): CI_003, CI_004 and RPR-10 with `trust_anchor.verify = false`, the default, so a run with the default configuration is never complete; tests skipped when `CI=true` (CI_008, CI_045); in a presentation run, the tests of the flow not selected by `presentation.flow_type`, including the RPR-84 leg of the other flow (RPR-84 requires the Relying Party to support both flows, so a single presentation run is never complete: run the suite once per flow); redirect-uri tests that need their own Relying Party session when a static `presentation.authorize_request_url` cannot give one (set `presentation.authorize_request_script`); the refresh-token suite without `notification_id_reissuance` when the Issuer issued a refresh token, and the deferred suite without `transaction_id_deferred` when the Issuer answered with a `transaction_id`. To decide, each of these two suites issues one credential when it is not configured.
-- `NOT_APPLICABLE` (does not block): the refresh-token suite when the Issuer issued no refresh token (OPTIONAL in the Token Response), the deferred suite when the Issuer issued the credential immediately; the data-model suite of the other credential format; the Credential Offer checks (CI_010, CI_012, CI_013) when no `credential_offer_uri` is set (the Third-Party Initiated Flow is MAY); CI_134 and CI_135 when the Type Metadata endpoint answers 404 (MAY); RPR-82 when the Relying Party metadata has no `response_types_supported` (checked "when present"); PID-only checks for another credential; requirements another IT-Wallet version does not define; CI_072 when the Issuer does not offer batch issuance.
-- `NOT_REACHED` (blocks): a runtime precondition that did not hold, or a limitation of the tool or of the configuration, named as such in the reason (no Trust Anchor in `trust.federation_trust_anchors` with `trust_anchor.verify = true`, a backup file that is missing for the configured `notification_id_reissuance` or `transaction_id_deferred`).
+In the report the compliance rate is `PASS / (PASS + FAIL + ERROR)`, rounded down, and reads `n/d` when there is none of them; an `ERROR` counts as failed, so a run whose suites errored cannot read 100%. `NOT_REACHED`, `NOT_CONFIGURED` and `NOT_APPLICABLE` tests are counted and listed separately. The overall state is, first match wins: "Non Conforme" with any `FAIL` or `ERROR`; "Verifica Parziale" for a partial or unfinished run; "Conformità Completa" as above; otherwise "Verifica Incompleta".
 
-Set `report.entity_name` in your INI to show the organisation behind the solution as "Ente" in the report. The run records the value it started with, so a report made later shows the organisation of that run; the field is left out when the run recorded none.
+The state each test that does not run gets:
+
+- `NOT_CONFIGURED` (blocks "Conformità Completa"):
+  - CI_003, CI_004, RPR-10: `trust_anchor.verify = false`, the default, so a run with the default configuration is never complete.
+  - CI_008, CI_045: skipped when `CI=true`.
+  - CI_010, CI_012, CI_013: no `credential_offer_uri` and no `credential_offer = unsupported` (the Issuer metadata does not say whether the Issuer offers credentials).
+  - CI_088b, CI_161a: `save_credential = true`, which keeps the tool from sending the Notification Request.
+  - CI_114: the Issuer offers more than one credential configuration and the run configured one.
+  - Presentation: the tests of the flow `presentation.flow_type` did not select, including the RPR-84 leg of the other flow (see [Combining the Two Presentation Flows](#combining-the-two-presentation-flows)); redirect-uri tests that need their own Relying Party session when a static `authorize_request_url` cannot give one (set `authorize_request_script`).
+  - Refresh-token suite: the Issuer issued a refresh token and `notification_id_reissuance` / `credential_configuration_id_reissuance` are not both set.
+  - Deferred suite: the Issuer answered with a `transaction_id` and `transaction_id_deferred` is not set.
+- `NOT_APPLICABLE` (does not block):
+  - Refresh-token suite: no issuance of the run got a refresh token (OPTIONAL). Deferred suite: every credential was issued immediately.
+  - Data-model suite of the other credential format.
+  - CI_010, CI_012, CI_013: `issuance.credential_offer = unsupported`, the operator's statement that the Issuer issues no Credential Offer (recorded with the run and shown in the report).
+  - CI_088b, CI_161a: no `notification_id` in the Credential Response (OPTIONAL).
+  - CI_114: the Issuer offers a single credential configuration.
+  - CI_121, CI_134, CI_134a, CI_135: the Type Metadata endpoint answers 404 for the credential's `vct` (MAY; any other error status fails).
+  - RPR-82: no `response_types_supported` in the Relying Party metadata.
+  - CI_051, CI_117, CI_136 (PID) and CI_009, CI_014 ((Q)EAA): another kind of credential, decided from the `vct` or mdoc `doctype` the configuration declares and the one the Issuer issued (`urn:eudi:pid:it:*`, `urn:it-wallet:pid:*`, `eu.europa.ec.eudi.pid.1`; IT-Wallet ID `urn:it-wallet:eid:*`), not from the configuration id. These tests fail when the issued type differs from the declared one, or when a configuration has the PID scope or claims but no PID type.
+  - CI_072: no batch issuance.
+  - Requirements another IT-Wallet version does not define.
+- `NOT_REACHED` (blocks):
+  - A tool or configuration problem (`ToolError`): Chromium does not start, the callback port is taken, the headless authorization stays at the IdP login form, the configuration is invalid; also a missing backup file for `notification_id_reissuance` or `transaction_id_deferred`. This holds for a test, a suite setup or a spec file that fails while loading.
+  - `trust_anchor.verify = true` with no Trust Anchor in `trust.federation_trust_anchors`.
+  - RPR-01, RPR-03, RPR-09, RPR-13, RPR-23, RPR-82, RPR-85, RPR-95 for a Relying Party whose `client_id` uses `x509_hash`: they read federation metadata, while 1.4.7 conveys it in `client_metadata` (set `presentation.verifier` if the Relying Party also publishes federation metadata).
+  - Checks that need the credential when the Issuer answered with a `transaction_id`.
+  - CI_088b, CI_161a: a `notification_id` but no `notification_endpoint`.
+  - CI_117, CI_136 for an mdoc PID (they read SD-JWT VC only).
+  - Unhandled errors (`ESECUZIONE`).
+
+Besides the issuance each suite makes in its setup, a full issuance run makes more: when the refresh-token and deferred suites are not configured, each issues one credential to see whether the Issuer issues refresh tokens or defers issuance, and a token-validation test runs a new flow up to the Token Request. Each of these flows authorizes again, so the user logs in at the Issuer (or its IdP) once more, in the browser or headless. An Issuer that limits issuances or logins per user must allow for them.
+
+Set `report.entity_name` in your INI to show the organization behind the solution as "Ente" in the report. The run records the value it started with, so a report made later shows the organization of that run; the field is left out when the run recorded none.
 
 ### Listing Runs
 
@@ -577,7 +607,7 @@ wct report list                      # the PHASE column shows the flow of each r
 wct report create <same_device_run_id> html --with <cross_device_run_id>
 ```
 
-The combined report takes RPR-84a, RPR-84b and the checks only one flow runs (RPR-01, RPR-19, RPR-28, RPR-83, RPR-112 and the redirect-uri tests RPR-29 to RPR-34, RPR-42 to RPR-45, RPR-56 to RPR-59, RPR-69 to RPR-72 from the Same Device run; RPR-84b from the Cross Device run) from the run of their flow. Every other check gets the worse result of the two runs: a failure in either run fails it, and a check left out by either run keeps the combined report from being complete. So the combined report reads "Conformità Completa" only when each run is complete. The tool refuses to combine two runs of the same flow, runs of different Relying Parties (each run records the `client_id` it was given), an issuance run, a run that did not finish, or a run recorded by an older version.
+The combined report is judged on the combined checks, so neither run has to be complete on its own. RPR-84a, RPR-84b and the checks only one flow runs (RPR-01, RPR-19, RPR-28, RPR-83, RPR-112 and the redirect-uri tests RPR-29 to RPR-34, RPR-42 to RPR-45, RPR-56 to RPR-59, RPR-69 to RPR-72 from the Same Device run; RPR-84b from the Cross Device run) come from the run of their flow, and a `FAIL` or `ERROR` the other run recorded for them is kept. Every other check gets the worse result of the two runs: a failure in either run fails it, and a check left out by either run keeps the combined report from being complete. The report shows the IT-Wallet version the runs recorded. The tool refuses to combine two runs of the same flow, runs of different Relying Parties (each run records the `client_id` it was given), runs of different IT-Wallet versions or tool versions, an issuance run, a run that did not finish, or a run recorded by an older version.
 
 #### Examples
 
@@ -614,6 +644,8 @@ wct report create b3f2a1c0-1234-... html --view technical
 The tests executed by this tool are a **subset of the official conformance tests** defined within the [IT Wallet Technical Specifications](https://italia.github.io/eid-wallet-it-docs/versione-corrente/en). Specifically, they implement part of the test plans documented in the [Test Plans section](https://italia.github.io/eid-wallet-it-docs/versione-corrente/en/test-plans.html) of the official documentation. See [Test Execution Reference](./tests/docs/TEST-EXECUTION-REFERENCE.md) for more details.
 
 This ensures that implementations validated by this tool are aligned with the requirements established by the Italian technical rules for the IT Wallet ecosystem.
+
+`src/report/test-plan-ids.ts` lists the test case ids of the IT-Wallet 1.4.7 test plans (Credential Issuer and remote Relying Party, voided rows left out) and the ids of this tool's tests; the report uses it to state the coverage and list the ids no test checks. It is generated: after adding or renaming a test, run `pnpm test-plan:ids <eid-wallet-it-docs>/docs/en 1.4.7` on a checkout of the 1.4.7 tag. A unit test fails when the list no longer matches the test titles.
 
 ## 🪪 Automatic Mock PID Generation
 
@@ -769,4 +801,4 @@ Contributions are what make the open-source community such an amazing place to l
 4. Push to the Branch (git push origin feature/AmazingFeature)
 5. Open a Pull Request
 
-Please see the CONTRIBUTING.md file for more details on our code of conduct and the process for submitting pull requests.
+Before opening a pull request, run the checks the CI runs (`pnpm code-review`, which type-checks, lints, checks the formatting and builds, and `pnpm test:unit`; see [AGENTS.md](./AGENTS.md) for the code style).

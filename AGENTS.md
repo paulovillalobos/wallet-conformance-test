@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for agentic coding agents weorking in this repository.
+Guidance for agentic coding agents working in this repository.
 
 ## Project Overview
 
@@ -27,7 +27,7 @@ pnpm test                  # All tests (vitest run)
 pnpm test:unit             # Unit tests only
 pnpm test:issuance         # Issuance conformance tests
 pnpm test:presentation     # Presentation conformance tests
-pnpm test:issuance:unsafe  # Issuance tests with TLS verification disabled
+CONFIG_UNSAFE_TLS=true pnpm test:issuance  # Issuance tests with TLS verification disabled
 
 # Run a single test file
 pnpm vitest run tests/conformance/issuance/happy.issuance.spec.ts
@@ -133,7 +133,8 @@ Hierarchy:
 OrchestratorError (base)            code: string
   ├── StepOutputError               stepTag, missingField   — a step returned no expected field
   ├── IssuerMetadataError           missingField, parentObject, requiredFor   — metadata gap
-  └── CredentialConfigurationError  requestedId, reason, availableIds   — config/offer mismatch
+  ├── CredentialConfigurationError  requestedId, reason, availableIds   — config/offer mismatch
+  └── ToolError                     code   — a failure of the tool or of the operator's setup
 ```
 
 When to use each class:
@@ -144,6 +145,7 @@ When to use each class:
 | Issuer metadata lacks a required field                          | `IssuerMetadataError(missingField, parentObject, requiredFor)`    | `"ISSUER_METADATA_MISSING_FIELD"`                                                                                        |
 | Requested credential ID not supported by issuer or not in offer | `CredentialConfigurationError(requestedId, reason, availableIds)` | `"CREDENTIAL_CONFIGURATION_MISMATCH"`                                                                                    |
 | Any other orchestrator-level error with no dedicated class      | `OrchestratorError(message, "SPECIFIC_CODE")`                     | e.g. `"CREDENTIAL_CONFIGURATION_ID_UNRESOLVED"`, `"ENTITY_STATEMENT_CLAIMS_MISSING"`, `"AUTHORIZATION_RESPONSE_MISSING"` |
+| Tool or operator setup failure (Chromium, port, IdP, config)    | `ToolError(message, "SPECIFIC_CODE")`                             | e.g. `"CHROMIUM_LAUNCH_FAILED"`, `"CALLBACK_PORT_UNAVAILABLE"`; the report stores what it stops as `NOT_REACHED`         |
 
 Rules:
 
@@ -169,6 +171,8 @@ Rules:
 - Prefer `expect(x).toBe(y)` with a descriptive second argument for failures: `expect(result, "reason").toBe(true)`.
 - Use `vi.useFakeTimers` / `vi.useRealTimers` for time-sensitive tests; restore in both `afterEach` and the `finally` block.
 - Unit tests live in `tests/unit/`; they use `vitest.unit.config.js` and do not require the Trust Anchor.
+- A test that does not run must say why, in Italian (the report's language), with a note from `src/report/check-notes.ts`: `skip(notApplicable(reason))` when the target does not use the OPTIONAL feature the test needs, `skip(notConfigured(reason))` when the run's configuration left out a required test (the reason says what to set), and `skipWhen(condition, note)` in the test options for a skip decided before the test runs. Any other skip, with or without a reason, is reported as `NOT_REACHED`, and a test skipped by its options without `skipWhen` is treated as left out by a test selection. Shared notes live in `tests/helpers/skip-notes.ts`; see README "Reports" for which state blocks "Conformità Completa".
+- After adding or renaming a conformance test, run `pnpm test-plan:ids <eid-wallet-it-docs>/docs/en 1.4.7` to regenerate `src/report/test-plan-ids.ts` (the report's test plan coverage); a unit test fails when it no longer matches the test titles.
 
 ### Zod Usage
 

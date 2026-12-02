@@ -21,10 +21,10 @@ Il tool richiede **Node.js >= 22.19.0** e **pnpm**. È possibile verificare la v
 ### ⚙️ Configurazione e Versionamento
 
 #### 3. Quale versione di IT-Wallet devo testare?
-Il tool supporta due versioni delle specifiche tecniche, configurabili nel file `config.ini` sotto la sezione `[wallet]`:
+Il tool supporta tre versioni delle specifiche tecniche, configurabili nel file `config.ini` sotto la sezione `[wallet]` (`wallet_version`):
 - `V1_0`: Per servizi basati sulla specifica 1.0.x.
 - `V1_3`: Per servizi basati sulla specifica 1.3.x.
-- `V1_3`: Per servizi basati sulla specifica 1.4.x (raccomandata per nuovi sviluppi).
+- `V1_4`: Per servizi basati sulla specifica 1.4.x (raccomandata per nuovi sviluppi).
 
 #### 4. Come gestire i certificati TLS self-signed in ambiente di test?
 Se il servizio sotto test usa certificati non validati da una CA pubblica, è possibile attivare la modalità "Unsafe TLS" in tre modi:
@@ -69,12 +69,16 @@ Sì. Nel file `config.ini`, alla voce `credential_types[]`, è possibile elencar
 ### 🔍 Debugging e Risultati
 
 #### 10. Dove trovo i risultati dettagliati dei test?
-Al termine dell'esecuzione, il tool genera un report HTML nella directory configurata (default `./data`). Il report evidenzia:
-- **Successi**: Test validati correttamente.
-- **Fallimenti**: Dettagli sull'errore per facilitare il debugging.
-- **Non Applicabili**: Test saltati (es. batch issuance non supportata).
+Ogni esecuzione salva i risultati nel database `data/wct.db` e stampa nella console l'ID dell'esecuzione. Il report si genera dopo, con `wct report list` per trovare l'esecuzione e `wct report create <run_id|latest> html` (o `pdf`), e viene scritto nella directory corrente. Ogni controllo si trova in uno dei sei stati seguenti, con il motivo per quelli non eseguiti:
+- **PASS / FAIL**: il controllo è stato eseguito ed è superato o fallito, con i dettagli dell'errore.
+- **ERROR**: la preparazione della suite è fallita per la risposta della soluzione sotto verifica; conta come fallito.
+- **NOT_REACHED**: non eseguito per una precondizione o un limite dello strumento o della configurazione.
+- **NOT_CONFIGURED**: richiesto, ma la configurazione dell'esecuzione lo ha escluso; il motivo indica cosa impostare.
+- **NOT_APPLICABLE**: la soluzione sotto verifica non usa la funzionalità OPZIONALE che il controllo richiede (es. batch issuance non supportata).
 
-#### 11. Come interpretare i codici errore (es. CI_015, RPR003)?
+«Conformità Completa» significa che ogni controllo che lo strumento implementa per IT-Wallet 1.4.7 è stato eseguito e superato; solo i controlli NOT_APPLICABLE possono esserne esclusi. Lo strumento non implementa tutto il piano di test 1.4.7: il report indica quanti controlli del piano implementa ed elenca gli altri. Un'esecuzione non terminata o parziale risulta «Verifica Parziale». Per la presentazione servono due esecuzioni (same-device e cross-device) combinate con `wct report create <id> html --with <id>`.
+
+#### 11. Come interpretare i codici errore (es. CI_015, RPR-03)?
 Questi codici corrispondono alla **Test Matrix ufficiale** delle specifiche IT-Wallet. Una descrizione dettagliata di ogni controllo effettuato è disponibile nel file `TEST-EXECUTION-REFERENCE.md` all'interno della documentazione del tool.
 
 ---
@@ -98,7 +102,7 @@ Sì, il tool genera automaticamente un mock PID in formato SD-JWT VC. Note impor
 
 #### 14. Dove posso ispezionare i JWT scambiati (Richieste PAR, Token, Credenziali)?
 I log a livello `DEBUG` stampano i payload e gli header dei JWT. Inoltre:
-- Nel report HTML generato in `./data`, è presente una sezione di log dettagliata per ogni test.
+- Il file di log (`log_file`, default `./data/logs/test_run.log`) contiene una riga per ogni test, con il motivo di quelli non eseguiti.
 - Se si sviluppano test custom, è possibile usare `orchestrator.getLog()` per stampare informazioni specifiche.
 
 #### 15. Come funzionano esattamente i server di federazione locali?
@@ -145,9 +149,10 @@ The tool requires **Node.js >= 22.19.0** and **pnpm**. You can verify the versio
 ### ⚙️ Configuration and Versioning
 
 #### 3. Which IT-Wallet version should I test?
-The tool supports two versions of the technical specifications, configurable in the `config.ini` file under the `[wallet]` section:
+The tool supports three versions of the technical specifications, configurable in the `config.ini` file under the `[wallet]` section (`wallet_version`):
 - `V1_0`: For services based on the 1.0.x specification.
-- `V1_3`: For services based on the 1.3.x specification (recommended for new developments).
+- `V1_3`: For services based on the 1.3.x specification.
+- `V1_4`: For services based on the 1.4.x specification (recommended for new developments).
 
 #### 4. How to handle self-signed TLS certificates in a test environment?
 If the service under test uses certificates not validated by a public CA, you can enable "Unsafe TLS" mode in three ways:
@@ -192,12 +197,16 @@ Yes. In the `config.ini` file, under the `credential_types[]` entry, you can lis
 ### 🔍 Debugging and Results
 
 #### 10. Where can I find detailed test results?
-At the end of execution, the tool generates an HTML report in the configured directory (default `./data`). The report highlights:
-- **Successes**: Correctly validated tests.
-- **Fallimenti**: Error details to facilitate debugging.
-- **Not Applicable**: Skipped tests (e.g., batch issuance not supported).
+Every run stores its results in the `data/wct.db` database and prints its run ID to the console. Generate the report afterwards: find the run with `wct report list`, then run `wct report create <run_id|latest> html` (or `pdf`); the file is written to the current directory. Each check is in one of six states, with the reason for those that did not run:
+- **PASS / FAIL**: the check ran and passed or failed, with the error details.
+- **ERROR**: its suite setup failed on the target's answer; counts as failed.
+- **NOT_REACHED**: not run because of a precondition or a limitation of the tool or of the configuration.
+- **NOT_CONFIGURED**: required, but the run's configuration left it out; the reason says what to set.
+- **NOT_APPLICABLE**: the target does not use the OPTIONAL feature the check needs (e.g., batch issuance not supported).
 
-#### 11. How to interpret error codes (e.g., CI_015, RPR003)?
+"Conformità Completa" means that every check this tool implements for IT-Wallet 1.4.7 ran and passed; only NOT_APPLICABLE checks may stay out. The tool does not implement the whole 1.4.7 test plan: the report states how many of its checks it implements and lists the others. A run that did not finish, or a partial one, reads "Verifica Parziale". Presentation needs two runs (same-device and cross-device) combined with `wct report create <id> html --with <id>`.
+
+#### 11. How to interpret error codes (e.g., CI_015, RPR-03)?
 These codes correspond to the **official Test Matrix** of the IT-Wallet specifications. A detailed description of each check performed is available in the `TEST-EXECUTION-REFERENCE.md` file within the tool's documentation.
 
 ---
@@ -221,7 +230,7 @@ You can increase the log level to see protocol exchange details:
 
 #### 14. Where can I inspect the exchanged JWTs (PAR requests, Tokens, Credentials)?
 `DEBUG` level logs print JWT payloads and headers. Additionally:
-- The HTML report generated in `./data` includes a detailed log section for each test.
+- The log file (`log_file`, default `./data/logs/test_run.log`) has a line for each test, with the reason of those that did not run.
 - If developing custom tests, you can use `orchestrator.getLog()` to print specific information.
 
 #### 15. How do the local federation servers work exactly?
