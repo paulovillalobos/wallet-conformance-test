@@ -32,6 +32,19 @@ export async function renderPdf(html: string): Promise<Buffer> {
     }
 
     const page = await browser.newPage();
+    // The report carries strings from the target (names, error messages).
+    // Its styles are inline and its print layout needs no script, so the
+    // page runs no JavaScript and loads nothing but data: URLs.
+    await page.setJavaScriptEnabled(false);
+    await page.setRequestInterception(true);
+    page.on("request", (request) => {
+      if (request.isInterceptResolutionHandled()) return;
+      if (request.url().startsWith("data:")) {
+        void request.continue();
+      } else {
+        void request.abort();
+      }
+    });
     await page.setContent(html, { waitUntil: "load" });
 
     const pdfData = await page.pdf({

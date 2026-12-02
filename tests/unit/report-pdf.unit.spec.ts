@@ -9,6 +9,7 @@ import { renderPdf } from "@/report/pdf";
 const puppeteerMocks = vi.hoisted(() => ({
   close: vi.fn(),
   launch: vi.fn(),
+  page: {} as Record<string, ReturnType<typeof vi.fn>>,
   version: vi.fn(),
 }));
 
@@ -23,12 +24,16 @@ describe("renderPdf", () => {
     puppeteerMocks.launch.mockReset();
     puppeteerMocks.version.mockReset();
     puppeteerMocks.version.mockResolvedValue("HeadlessChrome/149.0.7827.22");
+    puppeteerMocks.page = {
+      on: vi.fn(),
+      pdf: vi.fn(async () => new TextEncoder().encode("%PDF-1.4")),
+      setContent: vi.fn(async () => undefined),
+      setJavaScriptEnabled: vi.fn(async () => undefined),
+      setRequestInterception: vi.fn(async () => undefined),
+    };
     puppeteerMocks.launch.mockResolvedValue({
       close: puppeteerMocks.close,
-      newPage: async () => ({
-        pdf: async () => new TextEncoder().encode("%PDF-1.4"),
-        setContent: async () => undefined,
-      }),
+      newPage: async () => puppeteerMocks.page,
       version: puppeteerMocks.version,
     });
   });
@@ -57,6 +62,40 @@ describe("renderPdf", () => {
     await renderPdf("<p>report</p>");
 
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  test("renders with JavaScript off and lets only data: URLs load", async () => {
+    await renderPdf("<p>report</p>");
+
+    const { on, setContent, setJavaScriptEnabled, setRequestInterception } =
+      puppeteerMocks.page;
+    expect(setJavaScriptEnabled).toHaveBeenCalledWith(false);
+    expect(setRequestInterception).toHaveBeenCalledWith(true);
+    expect(setJavaScriptEnabled?.mock.invocationCallOrder[0]).toBeLessThan(
+      setContent?.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(on).toHaveBeenCalledWith("request", expect.any(Function));
+    const onRequest = on?.mock.calls[0]?.[1] as (request: unknown) => void;
+    const request = (url: string, handled = false) => ({
+      abort: vi.fn(async () => undefined),
+      continue: vi.fn(async () => undefined),
+      isInterceptResolutionHandled: () => handled,
+      url: () => url,
+    });
+
+    const font = request("data:font/woff2;base64,AAAA");
+    const remote = request("https://issuer.example/logo.png");
+    const local = request("file:///etc/passwd");
+    const handled = request("https://issuer.example/x", true);
+    for (const r of [font, remote, local, handled]) onRequest(r);
+
+    expect(font.continue).toHaveBeenCalledOnce();
+    expect(font.abort).not.toHaveBeenCalled();
+    expect(remote.abort).toHaveBeenCalledOnce();
+    expect(local.abort).toHaveBeenCalledOnce();
+    expect(remote.continue).not.toHaveBeenCalled();
+    expect(handled.abort).not.toHaveBeenCalled();
+    expect(handled.continue).not.toHaveBeenCalled();
   });
 
   test("keeps the Chromium sandbox outside the container image", async () => {
