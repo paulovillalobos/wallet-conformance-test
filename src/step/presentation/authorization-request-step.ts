@@ -82,6 +82,9 @@ interface RequestObjectFetchDetails {
   url: string;
 }
 
+// IT-Wallet 1.4 remote-flow.rst: "AES-GCM content encryption (A128GCM or A256GCM ...)".
+const v14ResponseEncValues = ["A128GCM", "A256GCM"];
+
 interface ResponseEncryptionParameters {
   alg: string;
   enc: string;
@@ -361,15 +364,54 @@ function resolveResponseEncryption(
         pickAlg(verifierEncryptionPublicJwk?.alg) ||
         "ECDH-ES";
 
-  const legacyEnc = selectPreferredEnc(
-    toEncValues(verifierMetadata?.authorization_encrypted_response_enc),
+  const legacyEncValues = toEncValues(
+    verifierMetadata?.authorization_encrypted_response_enc,
   );
+
+  if (walletVersion === ItWalletSpecsVersion.V1_4) {
+    return {
+      alg,
+      ...resolveV14ResponseEnc(encValuesSupported, legacyEncValues),
+    };
+  }
+
+  const legacyEnc = selectPreferredEnc(legacyEncValues);
   const enc =
     (walletVersion === ItWalletSpecsVersion.V1_0
       ? legacyEnc || selectPreferredEnc(encValuesSupported)
       : selectPreferredEnc(encValuesSupported) || legacyEnc) || "A128GCM";
 
   return { alg, enc, encValuesSupported };
+}
+
+/**
+ * 1.4 allows only "AES-GCM content encryption (A128GCM or A256GCM ...)"
+ * (remote-flow.rst): other values are dropped, and none left fails the step.
+ * With no enc published, OpenID4VP 1.0 §8.3's default A128GCM applies.
+ */
+function resolveV14ResponseEnc(
+  encValuesSupported: string[] | undefined,
+  legacyEncValues: string[] | undefined,
+): Pick<ResponseEncryptionParameters, "enc" | "encValuesSupported"> {
+  const offered = encValuesSupported ?? legacyEncValues;
+  if (!offered || offered.length === 0) {
+    return { enc: "A128GCM", encValuesSupported };
+  }
+  const aesGcm = offered.filter((value) =>
+    v14ResponseEncValues.includes(value),
+  );
+  const enc = selectPreferredEnc(aesGcm);
+  if (!enc) {
+    throw new Error(
+      `The Relying Party offers no IT-Wallet 1.4 response enc: it lists ${offered.join(", ")}, while 1.4 requires A128GCM or A256GCM (remote-flow.rst)`,
+    );
+  }
+  return {
+    enc,
+    encValuesSupported: encValuesSupported?.filter((value) =>
+      v14ResponseEncValues.includes(value),
+    ),
+  };
 }
 
 // HAIP 1.0 and IT-Wallet 1.4: with both AES-GCM variants available the

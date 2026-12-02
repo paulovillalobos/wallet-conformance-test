@@ -386,6 +386,48 @@ describe("AuthorizationRequestDefaultStep", () => {
       expect(callArgs.authorization_encrypted_response_enc).toBe("A256GCM");
     });
 
+    it("encrypts V1_4 responses only with A128GCM or A256GCM", async () => {
+      setupHappyPathMocks();
+
+      const verifierMetadata = {
+        ...baseVerifierMetadata,
+        encrypted_response_enc_values_supported: ["A128CBC-HS256", "A128GCM"],
+      } as unknown as ItWalletCredentialVerifierMetadata;
+
+      await makeStep(undefined, ItWalletSpecsVersion.V1_4).run({
+        authorizeRequestUrl: stubAuthorizeRequestUrl,
+        credentials: [],
+        verifierMetadata,
+        walletAttestation: {} as never,
+      });
+
+      const callArgs = getCreateAuthorizationResponseOptions();
+      expect(callArgs.authorization_encrypted_response_enc).toBe("A128GCM");
+      expect(callArgs.rpJwks.encrypted_response_enc_values_supported).toEqual([
+        "A128GCM",
+      ]);
+    });
+
+    it("fails a V1_4 response when the Relying Party offers neither A128GCM nor A256GCM", async () => {
+      setupHappyPathMocks();
+
+      const verifierMetadata = {
+        ...baseVerifierMetadata,
+        encrypted_response_enc_values_supported: ["A128CBC-HS256"],
+      } as unknown as ItWalletCredentialVerifierMetadata;
+
+      const result = await makeStep(undefined, ItWalletSpecsVersion.V1_4).run({
+        authorizeRequestUrl: stubAuthorizeRequestUrl,
+        credentials: [],
+        verifierMetadata,
+        walletAttestation: {} as never,
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error?.message).toContain("requires A128GCM or A256GCM");
+      expect(createAuthorizationResponse).not.toHaveBeenCalled();
+    });
+
     it("passes multiple enc values from the supported array to rpJwks intact", async () => {
       setupHappyPathMocks();
 
