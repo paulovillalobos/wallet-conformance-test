@@ -184,6 +184,10 @@ example, with `sudo chown -R "$(id -u):$(id -g)" data`) or use another writable
 directory. The container exits with an actionable error if the mounted path is
 still not writable.
 
+### Chromium in the Image
+
+The PDF report and the headless PID authorization drive Chromium through Puppeteer. The image installs Alpine's `chromium` package, which cannot be pinned (Alpine keeps only the current build of a package in a release branch), so its major version can differ from the Chrome the installed Puppeteer release is made and tested for. At the time of writing the image gets Chromium 142 while Puppeteer 25.1.0 expects Chrome 149: the PDF still renders, but this is a known risk. Both the PDF report and the headless authorization log a warning naming the two versions when their majors differ, and the publish workflow renders a PDF report inside the image before publishing it. Only the PDF report, which renders the tool's own HTML, runs Chromium without its sandbox, and only inside the image: the Dockerfile sets `PUPPETEER_NO_SANDBOX=1`, which only the PDF renderer reads, so a local install keeps the sandbox on.
+
 ### Run Container
 
 To run the tests with the locally tagged image, create a local directory (e.g., data) to store configuration and reports. Then, launch the container, mounting your local directory as a volume. If you pulled the published GHCR image instead, replace `pagopa/wallet-conformance-test:latest` with `ghcr.io/pagopa/wallet-conformance-test:latest`.

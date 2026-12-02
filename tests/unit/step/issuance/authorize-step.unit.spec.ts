@@ -25,6 +25,7 @@ const { mockLaunch } = vi.hoisted(() => ({ mockLaunch: vi.fn() }));
 
 vi.mock("puppeteer", () => ({
   default: { launch: mockLaunch },
+  PUPPETEER_REVISIONS: { chrome: "149.0.7827.22" },
 }));
 
 vi.mock("@/logic/callback-server", () => ({
@@ -66,7 +67,10 @@ const makeConfig = (tlsRejectUnauthorized: boolean): Config =>
  * Minimal Puppeteer browser double: the page stays on `currentUrl` and shows
  * no login, consent or IdP-selection elements.
  */
-function makeFakeBrowser(currentUrl: string) {
+function makeFakeBrowser(
+  currentUrl: string,
+  version = "HeadlessChrome/149.0.7827.22",
+) {
   const page = {
     $: vi.fn().mockResolvedValue(null),
     evaluate: vi.fn(),
@@ -82,13 +86,17 @@ function makeFakeBrowser(currentUrl: string) {
   return {
     close: vi.fn().mockResolvedValue(undefined),
     newPage: vi.fn().mockResolvedValue(page),
+    version: vi.fn().mockResolvedValue(version),
   };
 }
 
-function runHeadlessPidFlow(tlsRejectUnauthorized: boolean) {
+function runHeadlessPidFlow(
+  tlsRejectUnauthorized: boolean,
+  logger = createQuietLogger(),
+) {
   const step = new AuthorizeDefaultStep(
     makeConfig(tlsRejectUnauthorized),
-    createQuietLogger(),
+    logger,
   );
   return step.handlePidFlow({
     authorizeUrl: "https://issuer.example.com/authorize?request_uri=x",
@@ -210,6 +218,47 @@ describe("AuthorizeDefaultStep headless PID authorization", () => {
       await vi.waitFor(() => expect(browser.close).toHaveBeenCalledWith(), {
         timeout: 2000,
       });
+    });
+  });
+
+  describe("Chromium version", () => {
+    async function headlessInfoLines(version: string) {
+      const browser = makeFakeBrowser(`${redirectUri}?code=c`, version);
+      mockLaunch.mockResolvedValue(browser);
+      vi.mocked(startCallbackServer).mockResolvedValue({
+        code: "c",
+        iss: "https://issuer.example.com",
+        state: "s",
+      });
+      const logger = createQuietLogger();
+      const info = vi.spyOn(logger, "info");
+      vi.spyOn(logger, "withTag").mockReturnValue(logger);
+      await runHeadlessPidFlow(true, logger);
+      await vi.waitFor(() => expect(browser.close).toHaveBeenCalledWith(), {
+        timeout: 2000,
+      });
+      return info.mock.calls.map((call) => String(call[0]));
+    }
+
+    it("warns when the launched Chromium major differs from Puppeteer's Chrome, as the PDF report does", async () => {
+      const lines = await headlessInfoLines("HeadlessChrome/142.0.7444.59");
+
+      expect(
+        lines.some(
+          (line) =>
+            line.startsWith("Headless authorization: ") &&
+            line.includes("major 142") &&
+            line.includes("Chrome 149.0.7827.22"),
+        ),
+      ).toBe(true);
+    });
+
+    it("does not warn when the majors match", async () => {
+      const lines = await headlessInfoLines("HeadlessChrome/149.0.7827.0");
+
+      expect(
+        lines.some((line) => line.includes("Headless authorization: ")),
+      ).toBe(false);
     });
   });
 });

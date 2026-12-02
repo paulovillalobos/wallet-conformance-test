@@ -20,6 +20,10 @@ import { platform } from "node:os";
 
 import { parseAuthorizationResponse } from "@/logic/authorization-response";
 import { startCallbackServer } from "@/logic/callback-server";
+import {
+  describeChromiumVersionMismatch,
+  readPuppeteerChromeVersion,
+} from "@/logic/chromium-version";
 import { getCallbackRedirectUri } from "@/logic/constants";
 import { createVerifyJwtCallback, getEncryptJweCallback } from "@/logic/jwt";
 import {
@@ -558,6 +562,8 @@ async function completeAuthorizeHeadless({
     });
 
   try {
+    await logChromiumVersionMismatch(browser, puppeteer, log);
+
     const page = await browser.newPage();
     page.setDefaultTimeout(timeoutMs);
     await page.goto(authorizeUrl, { waitUntil: "domcontentloaded" });
@@ -755,6 +761,24 @@ function isTruthyEnv(value: string | undefined): boolean {
   }
   const normalized = value.trim().toLowerCase();
   return normalized === "1" || normalized === "true" || normalized === "yes";
+}
+
+/**
+ * The same check as the PDF report: the image's system Chromium can be
+ * another major than the Chrome this Puppeteer release expects.
+ */
+async function logChromiumVersionMismatch(
+  browser: { version: () => Promise<string> },
+  puppeteerModule: unknown,
+  log: { info: (...args: unknown[]) => void },
+): Promise<void> {
+  const versionWarning = describeChromiumVersionMismatch(
+    await browser.version(),
+    readPuppeteerChromeVersion(puppeteerModule),
+  );
+  if (versionWarning) {
+    log.info(`Headless authorization: ${versionWarning}`);
+  }
 }
 
 /** Opens the given URL in the system default browser (cross-platform). */

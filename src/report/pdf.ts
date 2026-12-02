@@ -1,6 +1,11 @@
 import type { Browser } from "puppeteer";
 
-import puppeteer from "puppeteer";
+import puppeteer, * as puppeteerModule from "puppeteer";
+
+import {
+  describeChromiumVersionMismatch,
+  readPuppeteerChromeVersion,
+} from "@/logic/chromium-version";
 
 export async function renderPdf(html: string): Promise<Buffer> {
   let browser: Browser | undefined;
@@ -17,6 +22,14 @@ export async function renderPdf(html: string): Promise<Buffer> {
           : [],
       headless: true,
     });
+
+    const versionWarning = describeChromiumVersionMismatch(
+      await browser.version(),
+      readPuppeteerChromeVersion(puppeteerModule),
+    );
+    if (versionWarning) {
+      console.warn(`PDF report: ${versionWarning}`);
+    }
 
     const page = await browser.newPage();
     await page.setContent(html, { waitUntil: "load" });
