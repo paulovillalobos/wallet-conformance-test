@@ -19,6 +19,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   CredentialResponseBackupPersistenceError,
   loadTransactionCredentialResponseBackup,
+  saveCredentialResponseBackup,
 } from "@/logic";
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator/wallet-issuance-orchestrator-flow";
 
@@ -489,6 +490,42 @@ describe("WalletIssuanceOrchestratorFlow.deferred()", () => {
 
     const result = await orchestrator.deferred();
 
+    expect(result.success).toBe(true);
+    expect(result.deferredCredentialResponse).toEqual(deferredSuccessPending);
+  });
+
+  test("goes on when the backup of the new transaction_id cannot be written", async () => {
+    orchestrator.getConfig().issuance.transaction_id_deferred = "txn-abc";
+    vi.mocked(saveCredentialResponseBackup).mockImplementationOnce(() => {
+      throw new CredentialResponseBackupPersistenceError({
+        cause: new Error("ENAMETOOLONG"),
+        identifierType: "transaction_id",
+        operation: "write_file",
+        safePath: "/safe/backup/transactions/x.json",
+      });
+    });
+
+    vi.spyOn(
+      // @ts-expect-error accessing private field for testing
+      orchestrator.fetchMetadataStep,
+      "run",
+    ).mockResolvedValue(fetchMetadataSuccess);
+
+    vi.spyOn(
+      // @ts-expect-error accessing private field for testing
+      orchestrator.tokenRequestStep,
+      "run",
+    ).mockResolvedValue(tokenSuccess as never);
+
+    vi.spyOn(
+      // @ts-expect-error accessing private field for testing
+      orchestrator.deferredCredentialRequestStep,
+      "run",
+    ).mockResolvedValue(deferredSuccessPending as never);
+
+    const result = await orchestrator.deferred();
+
+    expect(saveCredentialResponseBackup).toHaveBeenCalledOnce();
     expect(result.success).toBe(true);
     expect(result.deferredCredentialResponse).toEqual(deferredSuccessPending);
   });

@@ -1427,20 +1427,25 @@ export class WalletIssuanceOrchestratorFlow {
         this.log.info(`Credential Response backup saved to disk: ${savedPath}`);
       }
     } catch (error) {
-      if (error instanceof CredentialResponseBackupPersistenceError) {
-        throw new CredentialResponseBackupError(
-          error.identifierType,
-          error.operation,
-          error.safePath,
-          error,
-        );
-      }
-
-      throw new CredentialResponseBackupError(
-        transactionId ? "transaction_id" : "notification_id",
-        "write_file",
-        this.config.wallet.backup_storage_path,
-        error,
+      // The backup serves only a later run's re-issuance or deferred suite,
+      // which is not reached when the backup it names cannot be read. The
+      // credential was issued, so this flow and its checks go on.
+      const backupError =
+        error instanceof CredentialResponseBackupPersistenceError
+          ? new CredentialResponseBackupError(
+              error.identifierType,
+              error.operation,
+              error.safePath,
+              error,
+            )
+          : new CredentialResponseBackupError(
+              transactionId ? "transaction_id" : "notification_id",
+              "write_file",
+              this.config.wallet.backup_storage_path,
+              error,
+            );
+      this.log.warn(
+        `${backupError.message}. Proceeding: a later run cannot use this backup for its re-issuance or deferred checks.`,
       );
     }
   }
