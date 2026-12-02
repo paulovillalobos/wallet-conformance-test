@@ -333,7 +333,7 @@ describe("checkQrCodeBaseUrl (RPR-03)", () => {
   const X509 = "x509_hash:Uvo3HtuIxuhC92rShpgqcT3YXwrqRxWEviRiA0OZszk";
 
   it("passes a federation client with an https request_uri under request_uris", () => {
-    expect(checkQrCodeBaseUrl(base)).toEqual([]);
+    expect(checkQrCodeBaseUrl(base)).toEqual({ notRun: [] });
   });
 
   it("fails an http request_uri, also for an x509_hash client", () => {
@@ -365,15 +365,45 @@ describe("checkQrCodeBaseUrl (RPR-03)", () => {
     ).toThrow("does not name the Entity Configuration sub");
   });
 
-  it("reports the sub-checks it could not run, with the reason", () => {
-    const notRun = checkQrCodeBaseUrl({
+  it("skips, without passing, when neither comparison with the metadata can run", () => {
+    const result = checkQrCodeBaseUrl({
       ...base,
       clientId: X509,
       requestUris: undefined,
     });
 
-    expect(notRun).toHaveLength(2);
-    expect(notRun[0]).toContain("no request_uris");
-    expect(notRun[1]).toContain("x509_hash");
+    expect(result.notRun).toHaveLength(2);
+    expect(result.notRun[0]).toContain("no request_uris");
+    expect(result.notRun[1]).toContain("x509_hash");
+    expect(result.skipReason).toContain("RPR-03 not verified");
+  });
+
+  it("runs when one of the two comparisons can run", () => {
+    const result = checkQrCodeBaseUrl({ ...base, clientId: X509 });
+
+    expect(result.notRun).toEqual([expect.stringContaining("x509_hash")]);
+    expect(result.skipReason).toBeUndefined();
+  });
+
+  it("ignores request_uris entries that are not URLs instead of throwing", () => {
+    const result = checkQrCodeBaseUrl({
+      ...base,
+      requestUris: ["not a url", `${RP}/request-uri`],
+    });
+
+    expect(result.notRun).toEqual([
+      expect.stringContaining("1 metadata request_uris entries are not URLs"),
+    ]);
+    expect(result.skipReason).toBeUndefined();
+  });
+
+  it("does not compare when every request_uris entry is unparseable", () => {
+    const result = checkQrCodeBaseUrl({
+      ...base,
+      clientId: X509,
+      requestUris: ["::"],
+    });
+
+    expect(result.skipReason).toContain("no request_uris that are URLs");
   });
 });

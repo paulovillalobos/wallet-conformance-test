@@ -322,7 +322,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
       log.debug(`  client_id: ${parsedQrCode.clientId}`);
       log.debug(`  Entity Configuration sub: ${issuer}`);
       log.debug(`  request_uri: ${parsedQrCode.requestUri}`);
-      const notRun = checkQrCodeBaseUrl({
+      const { notRun, skipReason } = checkQrCodeBaseUrl({
         clientId: parsedQrCode.clientId,
         entityId: issuer,
         requestUri: parsedQrCode.requestUri,
@@ -331,6 +331,11 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
       });
       for (const reason of notRun) {
         log.warn(`  Sub-check not run: ${reason}`);
+      }
+      if (skipReason) {
+        log.warn(`  ${skipReason}`);
+        skip(skipReason);
+        return;
       }
       log.debug(
         "  ✅ request_uri uses https under the published base url; client_id checked",

@@ -76,17 +76,15 @@ export function buildAuthorizationErrorResponse(
   });
 }
 
-// RPR-03: the QR-Code URL uses the base url the Relying Party published. Checks that
-// request_uri uses https (1.4.7 relying-party-metadata.rst, request_uris: "These URLs
-// MUST use the https scheme"), that it lies under a metadata request_uris entry, and
-// that a federation client_id names the Entity Configuration sub. Throws on a
-// failed check; returns the sub-checks that could not run, with the reason.
+// RPR-03: request_uri uses https (relying-party-metadata.rst: "These URLs MUST
+// use the https scheme") under a metadata request_uris entry, and a federation
+// client_id names the Entity Configuration sub. Returns the checks not run.
 export function checkQrCodeBaseUrl(options: {
   clientId: string;
   entityId: string;
   requestUri: string | undefined;
   requestUris: string[] | undefined;
-}): string[] {
+}): { notRun: string[]; skipReason?: string } {
   const notRun: string[] = [];
   const { requestUri } = options;
   if (!requestUri) {
@@ -96,10 +94,17 @@ export function checkQrCodeBaseUrl(options: {
     throw new Error(`request_uri ${requestUri} does not use the https scheme`);
   }
 
-  const requestUris = options.requestUris ?? [];
-  if (requestUris.length === 0) {
+  const published = options.requestUris ?? [];
+  const requestUris = published.filter((declared) => URL.canParse(declared));
+  if (requestUris.length < published.length) {
     notRun.push(
-      "Relying Party metadata has no request_uris: request_uri was not compared with a published base url",
+      `${published.length - requestUris.length} metadata request_uris entries are not URLs and were ignored`,
+    );
+  }
+  const baseUrlCompared = requestUris.length > 0;
+  if (!baseUrlCompared) {
+    notRun.push(
+      "Relying Party metadata has no request_uris that are URLs: request_uri was not compared with a published base url",
     );
   } else if (
     !requestUris.some((declared) =>
@@ -122,7 +127,13 @@ export function checkQrCodeBaseUrl(options: {
     );
   }
 
-  return notRun;
+  if (!baseUrlCompared && entityId === undefined) {
+    return {
+      notRun,
+      skipReason: `RPR-03 not verified: the QR-Code URL could not be compared with the Relying Party metadata (${notRun.join("; ")})`,
+    };
+  }
+  return { notRun };
 }
 
 // RPR-81, remote-flow.rst wallet_nonce: "REQUIRED if previously provided by
