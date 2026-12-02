@@ -132,6 +132,22 @@ describe("AuthorizeDefaultStep headless PID authorization", () => {
     });
   });
 
+  describe("Chromium sandbox", () => {
+    it.each(["", "1"])(
+      "keeps the Chromium sandbox (PUPPETEER_NO_SANDBOX=%j)",
+      async (noSandbox) => {
+        vi.stubEnv("PUPPETEER_NO_SANDBOX", noSandbox);
+        await expect(runHeadlessPidFlow(true)).rejects.toThrow(
+          "launch stopped by test",
+        );
+
+        const [launchOptions] = mockLaunch.mock.calls[0] ?? [];
+        expect(launchOptions.args).not.toContain("--no-sandbox");
+        expect(launchOptions.args).not.toContain("--disable-setuid-sandbox");
+      },
+    );
+  });
+
   describe("callback server lifecycle", () => {
     it("closes the callback server when the browser fails to launch", async () => {
       await expect(runHeadlessPidFlow(true)).rejects.toThrow(

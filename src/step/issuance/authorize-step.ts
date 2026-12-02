@@ -537,11 +537,9 @@ async function completeAuthorizeHeadless({
     undefined;
   const browser = await puppeteer.default.launch({
     acceptInsecureCerts,
-    args: [
-      "--no-sandbox",
-      "--disable-setuid-sandbox",
-      "--disable-dev-shm-usage",
-    ],
+    // The browser loads pages of the issuer and IdP under test, so Chromium
+    // always keeps its sandbox.
+    args: ["--disable-dev-shm-usage"],
     ...(executablePath ? { executablePath } : {}),
     headless: true,
   });
