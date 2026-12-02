@@ -491,7 +491,11 @@ export class ConformanceReporter implements Reporter {
     if (this.testType !== "issuance") return undefined;
     try {
       const offer = loadConfigWithHierarchy().issuance.credential_offer;
-      return offer ? [`issuance.credential_offer = ${offer}`] : undefined;
+      return offer
+        ? [
+            `issuance.credential_offer = ${offer} (il Credential Issuer non emette Credential Offer)`,
+          ]
+        : undefined;
     } catch {
       return undefined;
     }
@@ -765,7 +769,7 @@ export class ConformanceReporter implements Reporter {
     }
 
     return {
-      reason: "non raggiunto: una precondizione del test non si è verificata",
+      reason: "non raggiunto: una precondizione del test non è soddisfatta",
       result: "NOT_REACHED",
     };
   }

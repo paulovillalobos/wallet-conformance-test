@@ -74,7 +74,7 @@ Ogni esecuzione salva i risultati nel database `data/wct.db` e stampa nella cons
 - **ERROR**: la preparazione della suite è fallita per la risposta della soluzione sotto verifica; conta come fallito.
 - **NOT_REACHED**: non eseguito per una precondizione o un limite dello strumento o della configurazione.
 - **NOT_CONFIGURED**: richiesto, ma la configurazione dell'esecuzione lo ha escluso; il motivo indica cosa impostare.
-- **NOT_APPLICABLE**: la soluzione sotto verifica non usa la funzionalità OPZIONALE che il controllo richiede (es. batch issuance non supportata).
+- **NOT_APPLICABLE**: la soluzione sotto verifica non usa la funzionalità OPZIONALE che il controllo richiede (es. emissione batch non supportata).
 
 «Conformità Completa» significa che ogni controllo che lo strumento implementa per IT-Wallet 1.4.7 è stato eseguito e superato; solo i controlli NOT_APPLICABLE possono esserne esclusi. Lo strumento non implementa tutto il piano di test 1.4.7: il report indica quanti controlli del piano implementa ed elenca gli altri. Un'esecuzione con `wallet_version` V1_0 o V1_3, o che non ha registrato la versione, non può ottenere l'esito «Conformità Completa», perché lo strumento implementa solo il piano di test 1.4.7. Un'esecuzione non terminata o parziale risulta «Verifica Parziale». Per la presentazione servono due esecuzioni (same-device e cross-device) combinate con `wct report create <id> html --with <id>`.
 

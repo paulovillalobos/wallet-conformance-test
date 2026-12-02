@@ -470,7 +470,7 @@ describe("ConformanceReporter: organization under test", () => {
     state.credentialOffer = undefined;
 
     expect(session?.declarations).toEqual([
-      "issuance.credential_offer = unsupported",
+      "issuance.credential_offer = unsupported (il Credential Issuer non emette Credential Offer)",
     ]);
   });
 

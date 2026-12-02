@@ -226,7 +226,7 @@ testConfigs.forEach((testConfig) => {
             skip(
               others.length === 0
                 ? notApplicable(
-                    "il Credential Issuer offre una sola configurazione di credenziale: non c'è una prima emissione di un'altra credenziale da tentare con l'Access Token del refresh",
+                    "il Credential Issuer offre una sola configurazione di credenziale: non è possibile tentare l'emissione di un'altra credenziale con l'Access Token ottenuto dal refresh",
                   )
                 : notConfigured(
                     `il Credential Issuer offre anche ${others.join(", ")}: per valutarlo aggiungere una di queste configurazioni a issuance.credential_types (--credential-types, CONFIG_CREDENTIAL_TYPES)`,

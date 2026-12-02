@@ -15,11 +15,11 @@ export const skippedInCi = notConfigured(
 // whether one does: without an offer to test, or the operator's statement
 // that the Issuer has none, the checks stay blocking.
 export const credentialOfferNotConfigured = notConfigured(
-  "nessun Credential Offer configurato: il Third-Party Initiated Flow è OPZIONALE (MAY) in IT-Wallet 1.4.7, ma i metadati del Credential Issuer non dicono se lo supporta; per valutarlo impostare issuance.credential_offer_uri (--credential-offer-uri, CONFIG_CREDENTIAL_OFFER_URI) con un Credential Offer del Credential Issuer, oppure issuance.credential_offer = unsupported se il Credential Issuer non ne emette",
+  "nessuna Credential Offer configurata: il Third-Party Initiated Flow, basato sulla Credential Offer, è facoltativo per il Credential Issuer (IT-Wallet 1.4.7, credential-issuance-low-level.rst: «the Credential Issuers MAY support»), ma i metadati del Credential Issuer non indicano se lo supporta; per valutarlo impostare issuance.credential_offer_uri (--credential-offer-uri, CONFIG_CREDENTIAL_OFFER_URI) con una Credential Offer del Credential Issuer, oppure issuance.credential_offer = unsupported se il Credential Issuer non ne emette",
 );
 
 export const credentialOfferUnsupported = notApplicable(
-  "l'operatore dichiara che il Credential Issuer non emette Credential Offer (issuance.credential_offer = unsupported): il Third-Party Initiated Flow è OPZIONALE (MAY) in IT-Wallet 1.4.7",
+  "l'operatore dichiara che il Credential Issuer non emette Credential Offer (issuance.credential_offer = unsupported): il Third-Party Initiated Flow, basato sulla Credential Offer, è facoltativo per il Credential Issuer (IT-Wallet 1.4.7, credential-issuance-low-level.rst: «the Credential Issuers MAY support»)",
 );
 
 /**

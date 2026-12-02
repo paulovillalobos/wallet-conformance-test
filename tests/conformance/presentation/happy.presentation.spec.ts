@@ -50,14 +50,14 @@ import { RedirectUriStepResponse } from "@/step/presentation/redirect-uri-step";
 // request". These checks read the federation metadata only, so for such a
 // Relying Party they stay not reached (blocking).
 const SKIPPING_RP_METADATA_MSG =
-  "limite dello strumento: i metadati di federazione del Relying Party non sono stati recuperati (client_id con prefisso x509_hash o senza URL HTTPS); per un client_id x509_hash IT-Wallet 1.4.7 trasmette i metadati nel client_metadata della richiesta, che questo controllo non legge. Se il Relying Party pubblica anche i metadati di federazione, impostare presentation.verifier nel file INI";
+  "limite dello strumento: i metadati di federazione della Relying Party non sono stati recuperati (client_id con prefisso x509_hash o senza URL HTTPS); per un client_id x509_hash IT-Wallet 1.4.7 trasmette i metadati nel client_metadata della richiesta, che questo controllo non legge. Se la Relying Party pubblica anche i metadati di federazione, impostare presentation.verifier nel file INI";
 
 // The Relying Party MUST return `redirect_uri` (carrying a fresh `response_code`) only
 // in the Same Device Flow; in the Cross Device Flow its absence is conformant and the
 // Wallet Instance is not required to perform any further step. The Request Object is
 // identical in both flows, so the engagement mode is taken from `presentation.flow_type`.
 const SKIPPING_CROSS_DEVICE_MSG =
-  "la sessione di presentazione sotto verifica è un Cross Device Flow e il Relying Party restituisce redirect_uri solo nel Same Device Flow: per valutarlo eseguire con presentation.flow_type = same-device (--presentation-flow-type same-device)";
+  "la sessione di presentazione sotto verifica è un Cross Device Flow e la Relying Party restituisce redirect_uri solo nel Same Device Flow: per valutarlo eseguire con presentation.flow_type = same-device (--presentation-flow-type same-device)";
 
 const SKIPPING_SAME_DEVICE_MSG =
   "la sessione di presentazione sotto verifica è un Same Device Flow: per valutarlo eseguire con presentation.flow_type = cross-device (--presentation-flow-type cross-device)";
@@ -1593,7 +1593,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
         // define the parameter for the Relying Party, so it is optional.
         skip(
           notApplicable(
-            "response_types_supported non è presente: RPR-82 lo verifica solo se presente (il parametro è opzionale per il Relying Party in IT-Wallet 1.4.7)",
+            "response_types_supported non è presente: RPR-82 lo verifica solo se presente (il parametro è opzionale per la Relying Party in IT-Wallet 1.4.7)",
           ),
         );
         return;

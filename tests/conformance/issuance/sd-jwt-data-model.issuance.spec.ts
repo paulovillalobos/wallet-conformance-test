@@ -36,7 +36,7 @@ import {
 // "MAY be provided along with a Type Metadata Document". A credential with
 // vct#integrity says it has one (typeMetadataNotFoundProblem).
 const typeMetadataNotProvided = notApplicable(
-  "il .well-known/type-metadata risponde 404: il Type Metadata Document è OPZIONALE (MAY) in IT-Wallet 1.4.7 e il Credential Issuer non lo fornisce",
+  "l'endpoint .well-known/type-metadata risponde 404: il Type Metadata Document è OPZIONALE (MAY) in IT-Wallet 1.4.7 e il Credential Issuer non lo fornisce",
 );
 
 function skipWithoutTypeMetadata(
@@ -1307,7 +1307,7 @@ testConfigs.forEach((testConfig) => {
             );
             skip(
               notApplicable(
-                "il vct è già tutto maiuscolo: la verifica della corrispondenza sensibile alle maiuscole non è significativa",
+                "il vct è già tutto maiuscolo: la verifica della distinzione tra maiuscole e minuscole non è significativa",
               ),
             );
             return;

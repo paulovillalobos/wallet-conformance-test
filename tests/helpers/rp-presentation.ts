@@ -107,7 +107,7 @@ export function checkQrCodeBaseUrl(options: {
   const baseUrlCompared = requestUris.length > 0;
   if (!baseUrlCompared) {
     notRun.push(
-      "i metadati del Relying Party non hanno request_uris che siano URL: request_uri non è stato confrontato con un URL di base pubblicato",
+      "i metadati della Relying Party non hanno request_uris che siano URL: request_uri non è stato confrontato con un URL di base pubblicato",
     );
   } else if (
     !requestUris.some((declared) =>
@@ -133,7 +133,7 @@ export function checkQrCodeBaseUrl(options: {
   if (!baseUrlCompared && entityId === undefined) {
     return {
       notRun,
-      skipReason: `RPR-03 non verificato: l'URL del QR-Code non è stato confrontato con i metadati del Relying Party (${notRun.join("; ")})`,
+      skipReason: `RPR-03 non verificato: l'URL del QR-Code non è stato confrontato con i metadati della Relying Party (${notRun.join("; ")})`,
     };
   }
   return { notRun };
@@ -179,7 +179,7 @@ export function createRpSessionSource<T>(options: {
   // Required of the RP, disabled by the configuration: NOT_CONFIGURED.
   const skipReason = (why: string) => ({
     skipReason: notConfigured(
-      "questo test richiede una propria sessione del Relying Party e il presentation.authorize_request_url statico " +
+      "questo test richiede una propria sessione della Relying Party e il presentation.authorize_request_url statico " +
         `${why}: ` +
         "per valutarlo impostare presentation.authorize_request_script, così che ogni test riceva un nuovo URL di richiesta",
     ),

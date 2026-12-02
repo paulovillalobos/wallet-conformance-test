@@ -159,7 +159,7 @@ function renderOutcomeSentence(
         ? `${cause.slice(0, MAX_CAUSE_LENGTH)}…`
         : cause,
     )
-    .map((cause) => `"${escapeHtml(cause)}"`)
+    .map((cause) => `«${escapeHtml(cause)}»`)
     .join("; ");
   const ran = `Su ${counts.totalChecks} controlli di conformità, ${plural(counts.passCount, "è stato superato", "sono stati superati")} con successo e ${plural(counts.failCount, "è fallito", "sono falliti")}.`;
   const notRun = [
@@ -167,7 +167,7 @@ function renderOutcomeSentence(
       ? `${plural(counts.errorCount, "non è stato eseguito", "non sono stati eseguiti")} per un errore nella preparazione del test causato dalla risposta della soluzione sotto verifica, e ${counts.errorCount === 1 ? "conta" : "contano"} come ${counts.errorCount === 1 ? "fallito" : "falliti"} (causa: ${causes})`
       : undefined,
     counts.notReachedCount > 0
-      ? `${plural(counts.notReachedCount, "non è stato raggiunto", "non sono stati raggiunti")} per una precondizione non verificata o un limite dello strumento o della configurazione`
+      ? `${plural(counts.notReachedCount, "non è stato raggiunto", "non sono stati raggiunti")} per una precondizione non soddisfatta o un limite dello strumento o della configurazione`
       : undefined,
     counts.notConfiguredCount > 0
       ? `${plural(counts.notConfiguredCount, "è richiesto", "sono richiesti")} ma ${counts.notConfiguredCount === 1 ? "è stato disabilitato" : "sono stati disabilitati"} dalla configurazione di questa esecuzione`
@@ -178,7 +178,7 @@ function renderOutcomeSentence(
   ].filter((part): part is string => part !== undefined);
 
   return notRun.length > 0
-    ? `${ran} Degli altri, ${joinItalian(notRun)}.`
+    ? `${ran} Dei restanti, ${joinItalian(notRun)}.`
     : ran;
 }
 
@@ -189,5 +189,5 @@ function renderRateSentence(
 ): string {
   return compliancePct === undefined
     ? `Nessun controllo è stato valutato: il tasso di conformità non è disponibile (n/d) e lo stato complessivo è «${escapeHtml(statusLabel)}».`
-    : `Sui ${assessedCount} controlli valutati (superati, falliti ed errori di preparazione) il tasso di conformità è del ${compliancePct}% e lo stato complessivo è «${escapeHtml(statusLabel)}».`;
+    : `Su ${assessedCount} controlli valutati (superati, falliti ed errori di preparazione) il tasso di conformità è del ${compliancePct}% e lo stato complessivo è «${escapeHtml(statusLabel)}».`;
 }

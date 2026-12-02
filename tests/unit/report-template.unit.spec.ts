@@ -58,7 +58,7 @@ describe("report template: compliance rate", () => {
     // 2 passed out of 4 assessed checks, whatever else the run holds.
     expect(html).toContain('<div class="banner-percent">50%</div>');
     expect(html).toContain(
-      "Sui 4 controlli valutati (superati, falliti ed errori di preparazione)",
+      "Su 4 controlli valutati (superati, falliti ed errori di preparazione)",
     );
   });
 
@@ -324,7 +324,7 @@ describe("report template: checks that did not run", () => {
     );
 
     expect(html).toContain(
-      `Su 6 controlli di conformità, 1 è stato superato con successo e 0 sono falliti. Degli altri, 2 non sono stati eseguiti per un errore nella preparazione del test causato dalla risposta della soluzione sotto verifica, e contano come falliti (causa: "PAR refused (400)"), 1 non è stato raggiunto per una precondizione non verificata o un limite dello strumento o della configurazione, 1 è richiesto ma è stato disabilitato dalla configurazione di questa esecuzione e 1 non si applica perché la soluzione sotto verifica non usa una funzionalità OPZIONALE.`,
+      `Su 6 controlli di conformità, 1 è stato superato con successo e 0 sono falliti. Dei restanti, 2 non sono stati eseguiti per un errore nella preparazione del test causato dalla risposta della soluzione sotto verifica, e contano come falliti (causa: «PAR refused (400)»), 1 non è stato raggiunto per una precondizione non soddisfatta o un limite dello strumento o della configurazione, 1 è richiesto ma è stato disabilitato dalla configurazione di questa esecuzione e 1 non si applica perché la soluzione sotto verifica non usa una funzionalità OPZIONALE.`,
     );
     expect(html).not.toContain("configurazione della suite");
     expect(html).toContain(

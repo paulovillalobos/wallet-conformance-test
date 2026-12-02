@@ -139,7 +139,7 @@ export function renderCheckCard(check: ConformanceCheck): string {
       </div>
       <div class="detail-stack">
         <div class="detail-box">
-          <span class="detail-label">Motivo (controllo richiesto, disabilitato dalla configurazione di questa esecuzione; impedisce la conformità completa):</span>
+          <span class="detail-label">Motivo (controllo richiesto, disabilitato dalla configurazione di questa esecuzione; impedisce l'esito «Conformità Completa»):</span>
           <p class="detail-text">${escapeHtml(errorMessage ?? "Il controllo non è stato abilitato in questa esecuzione.")}</p>
         </div>
       </div>
@@ -164,7 +164,7 @@ export function renderCheckCard(check: ConformanceCheck): string {
       </div>
       <div class="detail-stack">
         <div class="detail-box">
-          <span class="detail-label">Motivo (funzionalità OPZIONALE non usata dalla soluzione sotto verifica; non impedisce la conformità completa):</span>
+          <span class="detail-label">Motivo (funzionalità OPZIONALE non usata dalla soluzione sotto verifica; non impedisce l'esito «Conformità Completa»):</span>
           <p class="detail-text">${escapeHtml(errorMessage ?? "Il controllo non si applica a questa configurazione.")}</p>
         </div>
       </div>
@@ -190,7 +190,7 @@ export function renderCheckCard(check: ConformanceCheck): string {
       </div>
       <div class="detail-stack">
         <div class="detail-box">
-          <span class="detail-label">Motivo (precondizione non verificata o limite dello strumento o della configurazione; impedisce la conformità completa):</span>
+          <span class="detail-label">Motivo (precondizione non soddisfatta o limite dello strumento o della configurazione; impedisce l'esito «Conformità Completa»):</span>
           <p class="detail-text">${escapeHtml(errorMessage ?? "Il controllo non è stato raggiunto durante l'esecuzione del flusso di conformità.")}</p>
         </div>
       </div>
@@ -244,7 +244,7 @@ export function renderComplianceBanner({
         )
       : undefined,
     sessionStatus === "OPEN"
-      ? "Verifica Parziale: esecuzione non terminata (la sessione è ancora aperta: esecuzione interrotta o rapporto creato durante l'esecuzione)"
+      ? "Verifica Parziale: esecuzione non terminata (la sessione è ancora aperta: esecuzione interrotta o report creato durante l'esecuzione)"
       : undefined,
     selection === undefined
       ? undefined

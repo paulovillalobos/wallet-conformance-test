@@ -34,7 +34,7 @@ import { assertStepSuccess } from "@/step/step-flow";
 const testConfig = await definePresentationTest("RedirectUriValidation");
 
 const SKIPPING_CROSS_DEVICE_MSG =
-  "la sessione di presentazione sotto verifica è un Cross Device Flow e il Relying Party restituisce redirect_uri solo nel Same Device Flow: per valutarlo eseguire con presentation.flow_type = same-device (--presentation-flow-type same-device)";
+  "la sessione di presentazione sotto verifica è un Cross Device Flow e la Relying Party restituisce redirect_uri solo nel Same Device Flow: per valutarlo eseguire con presentation.flow_type = same-device (--presentation-flow-type same-device)";
 
 const SAME_DEVICE_TEST_MSG =
   "la sessione di presentazione sotto verifica è un Cross Device Flow e RPR-59 è un test del Same Device Flow (piano di test IT-Wallet 1.4.7): per valutarlo eseguire con presentation.flow_type = same-device (--presentation-flow-type same-device)";

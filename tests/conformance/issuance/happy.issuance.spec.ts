@@ -538,7 +538,7 @@ testConfigs.forEach((testConfig) => {
             JSON.parse(credentialOffer);
             skip(
               notConfigured(
-                "issuance.credential_offer_uri contiene un Credential Offer in JSON e non un URI: per valutare la struttura dell'URI impostare l'URI del Credential Offer",
+                "issuance.credential_offer_uri contiene una Credential Offer in JSON e non un URI: per valutare la struttura dell'URI impostare l'URI della Credential Offer",
               ),
             );
             return;
