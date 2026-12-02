@@ -1,1 +1,14 @@
+.git
 node_modules
+dist
+data
+config.ini
+# the .gitignore entries that may hold secrets or local output
+**/.env*
+**/*.key.pem
+**/*.cert.pem
+**/conformance-report-*
+logs
+**/*.log
+coverage
+.vitest-cache

@@ -154,6 +154,8 @@ docker build --platform linux/amd64 --tag pagopa/wallet-conformance-test:latest 
 
 The `--platform linux/amd64` option forces an amd64 image build. On non-amd64 hosts you may need Docker Buildx (and QEMU) enabled for this to work. The CI workflow publishes multi-architecture images for both `linux/amd64` and `linux/arm64`.
 
+The build leaves `.git`, `node_modules`, `dist`, `data`, a local `config.ini` and the other local files `.gitignore` lists that may hold secrets or output (`.env` files, `*.key.pem` and `*.cert.pem`, `conformance-report-*`, logs, coverage) out of the image (`.dockerignore`), so no run database, key or target credential of your checkout ends up in it. Pass your configuration at run time instead, for example with `--file-ini data/config.ini` from the mounted `data` directory.
+
 Run the locally tagged image, for example to start issuance test:
 
 ```bash
