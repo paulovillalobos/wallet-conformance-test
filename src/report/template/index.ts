@@ -7,6 +7,7 @@ import { renderExecutiveView } from "@/report/template/executive-view";
 import {
   formatDateTime,
   formatGeneratedAt,
+  formatWalletVersion,
   resolveCoverageNotes,
   resolveErrorCauses,
   resolveProfile,
@@ -17,7 +18,7 @@ import { renderCheckCard } from "@/report/template/shared";
 import { REPORT_CSS } from "@/report/template/styles";
 import { renderTechnicalView } from "@/report/template/technical-view";
 import { resolveTestPlanCoverage } from "@/report/test-plan-coverage";
-import { countResults } from "@/report/verdict";
+import { countResults, isTestPlanVersion } from "@/report/verdict";
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
@@ -44,16 +45,26 @@ function buildReportData(
 
   const totalChecks = checks.length;
   const counts = countResults(checks.map((c) => c.result));
+  const walletVersion = session.walletVersion ?? config?.wallet.wallet_version;
   const { compliancePct, complianceTier, statusLabel } = resolveVerdict(
     counts,
     {
       open: session.status === "OPEN",
       partialSelection: session.selection !== undefined,
+      walletVersion,
     },
   );
-  // The tool implements part of the test plan: a complete verdict says how much.
+  // The tool implements part of the 1.4.7 test plan: a complete verdict
+  // says how much. A run of another version has no test plan coverage.
   const testPlanCoverage = resolveTestPlanCoverage(session.phase);
-  const walletVersion = session.walletVersion ?? config?.wallet.wallet_version;
+  const specVersion = walletVersion
+    ? `Regole Tecniche ${formatWalletVersion(walletVersion)}`
+    : "-";
+  const versionNote = isTestPlanVersion(walletVersion)
+    ? undefined
+    : walletVersion
+      ? `Questo strumento implementa il piano di test IT-Wallet ${testPlanCoverage.version} e non quello delle ${specVersion}: un'esecuzione con le ${specVersion} non può ottenere l'esito «Conformità Completa»`
+      : `L'esecuzione non ha registrato la versione delle Regole Tecniche: non può ottenere l'esito «Conformità Completa» sul piano di test IT-Wallet ${testPlanCoverage.version}`;
 
   return {
     checkCards: [...checks]
@@ -96,16 +107,15 @@ function buildReportData(
     // the run recorded from its Entity Configuration; wallet.wallet_name is the
     // wallet this tool simulates.
     solutionName: session.entityName,
-    specVersion: walletVersion
-      ? `Regole Tecniche ${walletVersion.replace("_", ".")}`
-      : "-",
+    specVersion,
     statusLabel:
       complianceTier === "passed"
-        ? `${statusLabel} (controlli implementati: ${testPlanCoverage.implemented.length} di ${testPlanCoverage.total} del piano di test ${testPlanCoverage.version})`
+        ? `${statusLabel} sui controlli implementati (${testPlanCoverage.implemented.length} su ${testPlanCoverage.total} del piano di test ${testPlanCoverage.version})`
         : statusLabel,
     subCaseNotes: resolveSubCaseNotes(checks),
     testPlanCoverage,
     totalChecks,
+    versionNote,
     versionPill: `v${session.toolVersion ?? readPackageVersion()}`,
   };
 }

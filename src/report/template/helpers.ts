@@ -61,6 +61,11 @@ export function formatGeneratedAt(iso: string): string {
   });
 }
 
+/** "V1_3" -> "1.3", as the IT-Wallet versions are written. */
+export function formatWalletVersion(walletVersion: string): string {
+  return walletVersion.replace(/^V/, "").replace("_", ".");
+}
+
 // ─── Compliance resolvers ─────────────────────────────────────────────────────
 
 /**
@@ -190,11 +195,16 @@ export function resolveSubCaseNotes(
  * Overall verdict of a run (states as in src/report/verdict.ts). The rate is
  * PASS / (PASS + FAIL + ERROR), floored. Tiers, first match wins: any FAIL or
  * ERROR "Non Conforme"; a run still open or partial "Verifica Parziale";
- * complete "Conformità Completa"; otherwise "Verifica Incompleta".
+ * complete "Conformità Completa" (V1_4 runs only); otherwise "Verifica
+ * Incompleta".
  */
 export function resolveVerdict(
   counts: ResultCounts,
-  run: { open?: boolean; partialSelection?: boolean } = {},
+  run: {
+    open?: boolean;
+    partialSelection?: boolean;
+    walletVersion?: string;
+  } = {},
 ): Verdict {
   const assessed = assessedCount(counts);
   const compliancePct =
@@ -214,7 +224,7 @@ export function resolveVerdict(
       statusLabel: "Verifica Parziale",
     };
   }
-  if (isCompleteRun(counts)) {
+  if (isCompleteRun(counts, false, run.walletVersion)) {
     return {
       compliancePct,
       complianceTier: "passed",

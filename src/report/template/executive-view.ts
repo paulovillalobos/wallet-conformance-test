@@ -45,6 +45,7 @@ export function renderExecutiveView(
     subCaseNotes,
     testPlanCoverage,
     totalChecks,
+    versionNote,
     versionPill,
   } = data;
 
@@ -68,7 +69,7 @@ export function renderExecutiveView(
       ${showPrintTabBar ? renderPrintTabBar("executive") : ""}
       ${renderHeader(versionPill)}
 
-      ${renderComplianceBanner({ compliancePct, complianceTier, declarations, errorCount, notApplicableCount, notConfiguredCount, notReachedCount, selection, sessionStatus, statusLabel })}
+      ${renderComplianceBanner({ compliancePct, complianceTier, declarations, errorCount, notApplicableCount, notConfiguredCount, notReachedCount, selection, sessionStatus, statusLabel, versionNote })}
 
       <hr class="rule"/>
 
@@ -115,7 +116,7 @@ export function renderExecutiveView(
         ${criticalBox}
         ${renderCoverageNotes(coverageNotes)}
         ${renderSubCaseNotes(subCaseNotes)}
-        ${renderTestPlanCoverage(testPlanCoverage)}
+        ${renderTestPlanCoverage(testPlanCoverage, versionNote)}
       </section>
 
       ${renderFooter({ generatedAt, reportId })}

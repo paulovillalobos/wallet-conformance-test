@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   db: undefined as DatabaseSync | undefined,
   entityName: "",
   stepsMapping: {} as Record<string, string>,
+  walletVersion: "V1_4",
 }));
 
 vi.mock("@/report/db", async (importOriginal) => {
@@ -51,7 +52,7 @@ vi.mock("@/logic", async (importOriginal) => ({
     presentation: { flow_type: "same-device" },
     report: { entity_name: state.entityName },
     steps_mapping: { mapping: state.stepsMapping },
-    wallet: { wallet_version: "V1_4" },
+    wallet: { wallet_version: state.walletVersion },
   }),
 }));
 
@@ -469,6 +470,20 @@ describe("ConformanceReporter: organization under test", () => {
     expect(session?.declarations).toEqual([
       "issuance.credential_offer = unsupported",
     ]);
+  });
+
+  it("stores a run of another version than the 1.4.7 test plan as incomplete, not passed", async () => {
+    const passed = await run([
+      { name: "CI_001: ok", result: { state: "passed" } },
+    ]);
+    state.walletVersion = "V1_3";
+    const v13 = await run([
+      { name: "CI_001: ok", result: { state: "passed" } },
+    ]);
+    state.walletVersion = "V1_4";
+
+    expect(passed?.status).toBe("PASSED");
+    expect(v13?.status).toBe("INCOMPLETE");
   });
 
   it("records the flow of a presentation run, which a combined report needs", async () => {

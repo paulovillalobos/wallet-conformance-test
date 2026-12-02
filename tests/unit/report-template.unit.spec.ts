@@ -27,6 +27,7 @@ function session(checks: ConformanceCheck[]): ConformanceSession {
     phase: "issuance",
     startedAt: "2026-12-02T00:00:00.000Z",
     status: "INCOMPLETE",
+    walletVersion: "V1_4",
   };
 }
 
@@ -80,7 +81,7 @@ describe("report template: compliance rate", () => {
     );
 
     expect(html).not.toContain(
-      '<p class="banner-status">Conformità Completa (controlli implementati:',
+      '<p class="banner-status">Conformità Completa sui controlli implementati (',
     );
     expect(html).toContain('<p class="banner-status">Non Conforme</p>');
     expect(html).toContain('<div class="banner-percent">99%</div>');
@@ -118,7 +119,7 @@ describe("report template: tier of each state", () => {
     );
 
     expect(html).toContain(
-      '<p class="banner-status">Conformità Completa (controlli implementati:',
+      '<p class="banner-status">Conformità Completa sui controlli implementati (',
     );
     expect(html).toContain("compliance-banner compliance-banner--passed");
     expect(html).toContain('<div class="banner-percent">100%</div>');
@@ -138,7 +139,7 @@ describe("report template: tier of each state", () => {
 
       expect(html).toContain('<div class="banner-percent">100%</div>');
       expect(html).not.toContain(
-        '<p class="banner-status">Conformità Completa (controlli implementati:',
+        '<p class="banner-status">Conformità Completa sui controlli implementati (',
       );
       expect(html).toContain(
         '<p class="banner-status">Verifica Incompleta</p>',
@@ -167,7 +168,7 @@ describe("report template: tier of each state", () => {
     );
 
     expect(html).not.toContain(
-      '<p class="banner-status">Conformità Completa (controlli implementati:',
+      '<p class="banner-status">Conformità Completa sui controlli implementati (',
     );
     expect(html).toContain('<p class="banner-status">Verifica Incompleta</p>');
   });
@@ -209,7 +210,7 @@ describe("report template: tier of each state", () => {
 
     expect(html).toContain('<p class="banner-status">Verifica Parziale</p>');
     expect(html).not.toContain(
-      '<p class="banner-status">Conformità Completa (controlli implementati:',
+      '<p class="banner-status">Conformità Completa sui controlli implementati (',
     );
     expect(html).toContain(
       "Verifica Parziale: filtro sui nomi dei test (-t /CI_001/)",
@@ -525,10 +526,65 @@ describe("report template: test plan coverage", () => {
     const html = renderHtml(session(many(3, "PASS")), undefined, "executive");
 
     expect(html).toContain(
-      `<p class="banner-status">Conformità Completa (controlli implementati: ${implemented.length} di ${total} del piano di test 1.4.7)</p>`,
+      `<p class="banner-status">Conformità Completa sui controlli implementati (${implemented.length} su ${total} del piano di test 1.4.7)</p>`,
+    );
+    expect(html).toContain(
+      `Lo strumento implementa ${implemented.length} controlli su ${total} del piano di test.`,
     );
     expect(missing.length).toBeGreaterThan(0);
     expect(html).toContain(`${missing.slice(0, 3).join(", ")}`);
     expect(html).toContain("non incidono sullo stato complessivo");
+  });
+
+  it.each(["V1_0", "V1_3"])(
+    "does not call a %s run complete against the 1.4.7 test plan",
+    (walletVersion) => {
+      const version = walletVersion.replace("V", "").replace("_", ".");
+      const html = renderHtml(
+        { ...session(many(3, "PASS")), walletVersion },
+        undefined,
+        "executive",
+      );
+
+      expect(html).toContain(
+        '<p class="banner-status">Verifica Incompleta</p>',
+      );
+      expect(html).not.toContain("Conformità Completa sui controlli");
+      expect(html).not.toContain("Lo strumento implementa");
+      expect(html).toContain(`Regole Tecniche ${version}</p>`);
+      expect(html).toMatch(
+        new RegExp(
+          `<p class="banner-note">[^<]*Questo strumento implementa il piano di test IT-Wallet 1\\.4\\.7 e non quello delle Regole Tecniche ${version.replace(".", "\\.")}`,
+        ),
+      );
+      expect(html).toContain(
+        `Copertura del piano di test:</h3>\n          <p class="executive-copy">Questo strumento implementa il piano di test IT-Wallet 1.4.7`,
+      );
+    },
+  );
+
+  it("does not call a run that recorded no wallet version complete", () => {
+    const html = renderHtml(
+      { ...session(many(3, "PASS")), walletVersion: undefined },
+      undefined,
+      "executive",
+    );
+
+    expect(html).toContain('<p class="banner-status">Verifica Incompleta</p>');
+    expect(html).not.toContain("Conformità Completa sui controlli");
+    expect(html).toMatch(
+      /<p class="banner-note">[^<]*L&#39;esecuzione non ha registrato la versione delle Regole Tecniche: non può ottenere l&#39;esito «Conformità Completa»/,
+    );
+  });
+
+  it("calls a V1_4 run complete and names its version without the V", () => {
+    const html = renderHtml(
+      { ...session(many(3, "PASS")), walletVersion: "V1_4" },
+      undefined,
+      "executive",
+    );
+
+    expect(html).toContain("Conformità Completa sui controlli implementati");
+    expect(html).toContain("Regole Tecniche 1.4</p>");
   });
 });

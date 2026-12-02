@@ -1,34 +1,18 @@
 import type { ConformanceCheck, ConformanceSession } from "@/report/types";
 
 /**
- * How many checks of a run ended in each state.
- *
- * "Conformità Completa" means that every check this tool implements for
- * IT-Wallet 1.4.7 ran and passed; the tool does not implement the whole
- * test plan. A check may stay out of it only when the target legitimately
- * does not use an OPTIONAL feature (NOT_APPLICABLE); every other check that
- * did not run blocks it, whatever the reason.
- *
+ * How many checks of a run ended in each state:
  * - PASS / FAIL: the check ran.
- * - ERROR: the check could not run because its suite setup (beforeAll)
- *   failed on the target's answer, e.g. the Issuer refused the PAR. It is a
- *   failure of the target: it counts as failed in the rate and fails the run.
- * - NOT_REACHED: the check did not run for a reason that is not the
- *   target's fault: a precondition could not be established at runtime, or a
- *   limitation of the tool or of the run's configuration (a ToolError, a
- *   missing backup file, no Trust Anchor configured). Outside the rate;
+ * - ERROR: its suite setup failed on the target's answer; counts as failed.
+ * - NOT_REACHED: not run, and not the target's fault (a runtime
+ *   precondition, a ToolError, the run's configuration); blocks a complete
+ *   verdict.
+ * - NOT_CONFIGURED: required, but disabled by the run's configuration;
  *   blocks a complete verdict.
- * - NOT_CONFIGURED: a check the target must pass that this run's
- *   configuration disabled (trust_anchor.verify = false, a CI-only skip, the
- *   presentation flow not selected, an optional suite the target does use but
- *   the run did not configure). Outside the rate; blocks a complete verdict.
- * - NOT_APPLICABLE: the target legitimately does not use an OPTIONAL feature
- *   the check needs (no refresh token issued, another credential format, a
- *   requirement of another IT-Wallet version). Outside the rate; does not
- *   block.
+ * - NOT_APPLICABLE: the target does not use the OPTIONAL feature the check
+ *   needs; does not block.
  *
- * A partial run (ConformanceSession.selection) and a run still OPEN are
- * never complete, whatever their checks say.
+ * README "Reports" says which check gets which state.
  */
 export interface ResultCounts {
   error: number;
@@ -71,28 +55,44 @@ export function failedCount(counts: ResultCounts): number {
 
 /**
  * A run is complete when it ran every test (no partial selection), at least
- * one check passed, nothing failed or errored, and no check was left
- * NOT_REACHED or NOT_CONFIGURED. Only NOT_APPLICABLE checks may stay out.
+ * one check passed, nothing failed or errored, no check was left
+ * NOT_REACHED or NOT_CONFIGURED, and it tested the IT-Wallet version of the
+ * test plan. Only NOT_APPLICABLE checks may stay out.
  */
 export function isCompleteRun(
   counts: ResultCounts,
   partialSelection = false,
+  walletVersion?: string,
 ): boolean {
   return (
     !partialSelection &&
+    isTestPlanVersion(walletVersion) &&
     counts.pass > 0 &&
     failedCount(counts) === 0 &&
     blockingCount(counts) === 0
   );
 }
 
+/**
+ * The tool maps its checks to the IT-Wallet 1.4.7 test plan only
+ * (src/report/test-plan-ids.ts). A V1_0 or V1_3 run runs that version's
+ * checks, but no coverage of its own test plan is known, so it cannot read
+ * "Conformità Completa"; nor can a run that recorded no version.
+ */
+export function isTestPlanVersion(walletVersion: string | undefined): boolean {
+  return walletVersion === "V1_4";
+}
+
 export function resolveSessionStatus(
   counts: ResultCounts,
   partialSelection = false,
+  walletVersion?: string,
 ): Exclude<ConformanceSession["status"], "OPEN"> {
   if (failedCount(counts) > 0) {
     return "FAILED";
   }
 
-  return isCompleteRun(counts, partialSelection) ? "PASSED" : "INCOMPLETE";
+  return isCompleteRun(counts, partialSelection, walletVersion)
+    ? "PASSED"
+    : "INCOMPLETE";
 }

@@ -41,6 +41,7 @@ export function renderTechnicalView(
     statusLabel,
     subCaseNotes,
     testPlanCoverage,
+    versionNote,
     versionPill,
   } = data;
 
@@ -51,7 +52,7 @@ export function renderTechnicalView(
       ${showPrintTabBar ? renderPrintTabBar("technical") : ""}
       ${renderHeader(versionPill)}
 
-      ${renderComplianceBanner({ compliancePct, complianceTier, declarations, errorCount, notApplicableCount, notConfiguredCount, notReachedCount, selection, sessionStatus, statusLabel })}
+      ${renderComplianceBanner({ compliancePct, complianceTier, declarations, errorCount, notApplicableCount, notConfiguredCount, notReachedCount, selection, sessionStatus, statusLabel, versionNote })}
 
       <hr class="rule"/>
 
@@ -59,7 +60,7 @@ export function renderTechnicalView(
 
       ${renderCoverageNotes(coverageNotes)}
       ${renderSubCaseNotes(subCaseNotes)}
-      ${renderTestPlanCoverage(testPlanCoverage)}
+      ${renderTestPlanCoverage(testPlanCoverage, versionNote)}
 
       <section aria-labelledby="checks-title">
         <h2 id="checks-title" class="section-title checks-title">Dettaglio dei controlli di conformità</h2>

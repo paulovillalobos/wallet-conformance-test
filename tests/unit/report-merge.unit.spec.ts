@@ -223,7 +223,7 @@ describe("mergePresentationSessions", () => {
     expect(html).toContain("Conformità Completa");
     expect(html).toContain("same-device-run (same-device)");
     // the IT-Wallet version the runs recorded, not the current configuration
-    expect(html).toContain("Regole Tecniche V1.4");
+    expect(html).toContain("Regole Tecniche 1.4");
     expect(html).not.toContain("Flusso Same Device non valutato");
   });
 });

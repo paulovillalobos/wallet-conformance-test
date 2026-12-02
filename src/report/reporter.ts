@@ -157,6 +157,7 @@ export class ConformanceReporter implements Reporter {
     const status = resolveSessionStatus(
       countResults(this.checkResults),
       selection !== undefined,
+      this.readWalletVersion(),
     );
     closeSession(
       this.db,

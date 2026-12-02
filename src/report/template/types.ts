@@ -39,6 +39,8 @@ export interface ReportData {
   subCaseNotes: string[];
   testPlanCoverage: TestPlanCoverage;
   totalChecks: number;
+  /** Why a run of another IT-Wallet version than 1.4.7 cannot be complete. */
+  versionNote: string | undefined;
   versionPill: string;
 }
 

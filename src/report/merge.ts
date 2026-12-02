@@ -115,7 +115,7 @@ export function mergePresentationSessions(
     id: `${first.id}+${second.id}`,
     mergedFrom: legs.map(([flow, session]) => `${session.id} (${flow})`),
     selection: selection || undefined,
-    status: resolveSessionStatus(counts, selection !== ""),
+    status: resolveSessionStatus(counts, selection !== "", first.walletVersion),
   };
 }
 

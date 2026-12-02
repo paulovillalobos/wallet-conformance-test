@@ -20,6 +20,7 @@ interface ComplianceBannerData {
   selection: string | undefined;
   sessionStatus: ConformanceSession["status"];
   statusLabel: string;
+  versionNote: string | undefined;
 }
 
 interface DetailsGridData {
@@ -209,6 +210,7 @@ export function renderComplianceBanner({
   selection,
   sessionStatus,
   statusLabel,
+  versionNote,
 }: ComplianceBannerData): string {
   const counted = (n: number, one: string, many: string) =>
     n === 1 ? `1 ${one}` : `${n} ${many}`;
@@ -247,6 +249,7 @@ export function renderComplianceBanner({
     selection === undefined
       ? undefined
       : `Verifica Parziale: ${escapeHtml(selection)}`,
+    versionNote === undefined ? undefined : escapeHtml(versionNote),
     declarations.length > 0
       ? `Dichiarazioni dell'operatore: ${declarations.map(escapeHtml).join("; ")}`
       : undefined,
@@ -481,14 +484,23 @@ export function renderSubCaseNotes(notes: string[]): string {
 
 // ─── Test plan coverage ───────────────────────────────────────────────────────
 
-export function renderTestPlanCoverage(coverage: TestPlanCoverage): string {
+export function renderTestPlanCoverage(
+  coverage: TestPlanCoverage,
+  versionNote?: string,
+): string {
+  if (versionNote !== undefined) {
+    return `<aside class="coverage-box" aria-labelledby="test-plan-title">
+          <h3 id="test-plan-title" class="coverage-title">Copertura del piano di test:</h3>
+          <p class="executive-copy">${escapeHtml(versionNote)}.</p>
+        </aside>`;
+  }
   const notInPlan =
     coverage.notInPlan.length > 0
       ? `<p class="executive-copy">Controlli dello strumento assenti dal piano di test ${escapeHtml(coverage.version)} (o annullati nel piano): ${coverage.notInPlan.map(escapeHtml).join(", ")}.</p>`
       : "";
   return `<aside class="coverage-box" aria-labelledby="test-plan-title">
           <h3 id="test-plan-title" class="coverage-title">Copertura del piano di test IT-Wallet ${escapeHtml(coverage.version)}:</h3>
-          <p class="executive-copy">Lo strumento implementa ${coverage.implemented.length} dei ${coverage.total} controlli del piano di test. I controlli del piano che non implementa non incidono sullo stato complessivo e sono elencati a titolo informativo: ${coverage.missing.map(escapeHtml).join(", ")}.</p>
+          <p class="executive-copy">Lo strumento implementa ${coverage.implemented.length} controlli su ${coverage.total} del piano di test. I controlli del piano che non implementa non incidono sullo stato complessivo e sono elencati a titolo informativo: ${coverage.missing.map(escapeHtml).join(", ")}.</p>
           ${notInPlan}
         </aside>`;
 }

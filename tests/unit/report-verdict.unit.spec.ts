@@ -49,13 +49,29 @@ describe("verdict model", () => {
     ["only NOT_APPLICABLE", ["NOT_APPLICABLE"], false, "INCOMPLETE"],
     ["no check at all", [], false, "INCOMPLETE"],
   ])("with %s: complete %s, session %s", (_, results, complete, status) => {
-    expect(isCompleteRun(counts(...results))).toBe(complete);
-    expect(resolveSessionStatus(counts(...results))).toBe(status);
+    expect(isCompleteRun(counts(...results), false, "V1_4")).toBe(complete);
+    expect(resolveSessionStatus(counts(...results), false, "V1_4")).toBe(
+      status,
+    );
+  });
+
+  it("calls only a V1_4 run complete, not one that recorded no version", () => {
+    expect(resolveSessionStatus(counts("PASS"), false, "V1_4")).toBe("PASSED");
+    for (const version of ["V1_0", "V1_3", undefined]) {
+      expect(isCompleteRun(counts("PASS"), false, version)).toBe(false);
+      expect(resolveSessionStatus(counts("PASS"), false, version)).toBe(
+        "INCOMPLETE",
+      );
+    }
   });
 
   it("never calls a partial selection of tests complete, and still fails it on a FAIL", () => {
-    expect(isCompleteRun(counts("PASS"), true)).toBe(false);
-    expect(resolveSessionStatus(counts("PASS"), true)).toBe("INCOMPLETE");
-    expect(resolveSessionStatus(counts("PASS", "FAIL"), true)).toBe("FAILED");
+    expect(isCompleteRun(counts("PASS"), true, "V1_4")).toBe(false);
+    expect(resolveSessionStatus(counts("PASS"), true, "V1_4")).toBe(
+      "INCOMPLETE",
+    );
+    expect(resolveSessionStatus(counts("PASS", "FAIL"), true, "V1_4")).toBe(
+      "FAILED",
+    );
   });
 });
