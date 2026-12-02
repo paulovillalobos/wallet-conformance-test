@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -99,11 +99,7 @@ export function saveCredentialResponseBackup(
   return selectedTargets.map((target) => {
     const directory = path.join(backupStoragePath, target.subdirectory);
     ensureBackupDirectory(directory, target.identifierType);
-    const filePath = buildSafeBackupPath(
-      directory,
-      target.identifier,
-      target.identifierType,
-    );
+    const filePath = backupPath(directory, target.identifier);
     writeBackupFile(filePath, payload, target.identifierType);
     return filePath;
   });
@@ -141,6 +137,17 @@ export type ReissuanceNotificationBackup = z.infer<
   dPoPKey: KeyPair;
 };
 
+/**
+ * File name of a backup: the SHA-256 of the identifier, in hex.
+ * notification_id and transaction_id are any String (IT-Wallet 1.4.7
+ * credential-issuance-endpoint.rst), of any length and with any character,
+ * so the name is never taken from the identifier itself. The backup keeps
+ * the identifier, and loading checks it.
+ */
+export function backupFileName(identifier: string): string {
+  return `${createHash("sha256").update(identifier, "utf8").digest("hex")}.json`;
+}
+
 export function loadNotificationCredentialResponseBackup(
   backupStoragePath: string,
   notificationId: string,
@@ -167,46 +174,8 @@ export function loadTransactionCredentialResponseBackup(
   });
 }
 
-function assertSafeIdentifier(identifier: string): void {
-  if (identifier.trim().length === 0) {
-    throw new Error("identifier must not be empty");
-  }
-  if (identifier === "." || identifier === "..") {
-    throw new Error("identifier must not be a relative path segment");
-  }
-  if (
-    identifier.includes(path.posix.sep) ||
-    identifier.includes(path.win32.sep)
-  ) {
-    throw new Error("identifier must not contain path separators");
-  }
-  if (path.isAbsolute(identifier) || path.win32.isAbsolute(identifier)) {
-    throw new Error("identifier must not be an absolute path");
-  }
-}
-
-function buildSafeBackupPath(
-  directory: string,
-  identifier: string,
-  identifierType: CredentialResponseBackupIdentifierType,
-): string {
-  const safeDirectory = path.resolve(directory);
-  try {
-    assertSafeIdentifier(identifier);
-    const filePath = path.resolve(safeDirectory, `${identifier}.json`);
-    const relativePath = path.relative(safeDirectory, filePath);
-    if (relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
-      throw new Error("identifier resolves outside the backup directory");
-    }
-    return filePath;
-  } catch (cause) {
-    throw new CredentialResponseBackupPersistenceError({
-      cause,
-      identifierType,
-      operation: "validate_identifier",
-      safePath: safeDirectory,
-    });
-  }
+function backupPath(directory: string, identifier: string): string {
+  return path.join(path.resolve(directory), backupFileName(identifier));
 }
 
 function ensureBackupDirectory(
@@ -225,6 +194,22 @@ function ensureBackupDirectory(
   }
 }
 
+/**
+ * The backup of `identifier`. Versions that named the file after the
+ * identifier itself wrote <identifier>.json; such a backup still loads.
+ */
+function existingBackupPath(directory: string, identifier: string): string {
+  const hashed = backupPath(directory, identifier);
+  const isPlainName =
+    identifier.trim().length > 0 &&
+    identifier !== "." &&
+    identifier !== ".." &&
+    !/[/\\]/.test(identifier);
+  if (existsSync(hashed) || !isPlainName) return hashed;
+  const legacy = path.join(path.resolve(directory), `${identifier}.json`);
+  return existsSync(legacy) ? legacy : hashed;
+}
+
 function loadCredentialResponseBackup({
   backupStoragePath,
   expectedIdentifierField,
@@ -239,7 +224,7 @@ function loadCredentialResponseBackup({
   subdirectory: string;
 }): z.infer<typeof loadableBackupSchema> & { dPoPKey: KeyPair } {
   const directory = path.join(backupStoragePath, subdirectory);
-  const filePath = buildSafeBackupPath(directory, identifier, identifierType);
+  const filePath = existingBackupPath(directory, identifier);
   let payload: string;
   try {
     payload = readFileSync(filePath, "utf8");
