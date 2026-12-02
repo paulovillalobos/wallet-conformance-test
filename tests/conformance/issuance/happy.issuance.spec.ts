@@ -86,6 +86,10 @@ testConfigs.forEach((testConfig) => {
       `non raggiunto: il Credential Issuer ha risposto con un transaction_id (${transactionId}, emissione differita), quindi la Credential Response non contiene la credenziale da verificare`;
     const notificationNote = () =>
       notificationSkipNote({
+        endpointRequired: sdkConfig.isVersion(ItWalletSpecsVersion.V1_4),
+        notificationEndpoint:
+          fetchMetadataResponse.response?.entityStatementClaims?.metadata
+            ?.openid_credential_issuer?.notification_endpoint,
         notificationId: getCredentialResponseNotificationId(
           credentialResponse.response,
         ),

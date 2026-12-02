@@ -67,12 +67,18 @@ export function deferredSuiteNotConfiguredReason(
 }
 
 /**
- * Why CI_088b / CI_161a did not run: the tool sends the Notification
+ * Why CI_088b / CI_161a did not run. The tool sends the Notification
  * Request only for a credential it does not keep (save_credential = false)
  * whose Credential Response carries a notification_id, which is OPTIONAL
- * (credential-issuance-endpoint.rst).
+ * (credential-issuance-endpoint.rst). From 1.4 the notification_endpoint
+ * itself is REQUIRED (credential-issuer-metadata.rst: "notification_endpoint
+ * REQUIRED. It MUST be an HTTPs URL"; CI_008 fails without it), so the
+ * checks are NOT_APPLICABLE only when the endpoint is there.
  */
 export function notificationSkipNote(options: {
+  /** notification_endpoint is REQUIRED (wallet_version V1_4). */
+  endpointRequired: boolean;
+  notificationEndpoint?: string;
   notificationId?: string;
   saveCredential: boolean;
   transactionId?: string;
@@ -85,12 +91,20 @@ export function notificationSkipNote(options: {
   if (options.transactionId) {
     return `non raggiunto: il Credential Issuer ha risposto con un transaction_id (${options.transactionId}, emissione differita), quindi la Notification Request segue il Deferred Flow`;
   }
+  if (!options.notificationEndpoint) {
+    if (options.notificationId) {
+      return `non raggiunto: il Credential Issuer ha restituito il notification_id ${options.notificationId} ma i suoi metadati non pubblicano notification_endpoint${options.endpointRequired ? ", OBBLIGATORIO in IT-Wallet 1.4.7 (vedi CI_008)" : ""}, quindi lo strumento non ha potuto inviare la Notification Request`;
+    }
+    if (options.endpointRequired) {
+      return "non raggiunto: i metadati del Credential Issuer non pubblicano notification_endpoint, OBBLIGATORIO in IT-Wallet 1.4.7 (vedi CI_008), quindi la Notification Request non può essere verificata";
+    }
+  }
   if (!options.notificationId) {
     return notApplicable(
       "il Credential Issuer non ha restituito un notification_id nella Credential Response (OPZIONALE in IT-Wallet 1.4.7): la Notification Request non si applica",
     );
   }
-  return "non raggiunto: il Credential Issuer ha restituito un notification_id ma i suoi metadati non pubblicano notification_endpoint, quindi lo strumento non ha inviato la Notification Request";
+  return `non raggiunto: il Credential Issuer ha restituito il notification_id ${options.notificationId} e pubblica notification_endpoint, ma la Notification Request non ha prodotto una risposta (vedi il log dell'esecuzione)`;
 }
 
 /**

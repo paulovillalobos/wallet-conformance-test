@@ -178,14 +178,44 @@ describe("optional issuance suites a run did not configure", () => {
 });
 
 describe("Notification Request checks that did not run", () => {
-  it("are not applicable when the Issuer gave no notification_id", () => {
+  const endpoint = "https://issuer.example.org/notification";
+
+  it("are not applicable when the Issuer publishes notification_endpoint and gave no notification_id", () => {
+    for (const endpointRequired of [true, false]) {
+      expect(
+        isNotApplicableNote(
+          notificationSkipNote({
+            endpointRequired,
+            notificationEndpoint: endpoint,
+            saveCredential: false,
+          }),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("are not applicable without notification_endpoint only where it is not REQUIRED (before 1.4)", () => {
     expect(
-      isNotApplicableNote(notificationSkipNote({ saveCredential: false })),
+      isNotApplicableNote(
+        notificationSkipNote({
+          endpointRequired: false,
+          saveCredential: false,
+        }),
+      ),
     ).toBe(true);
+    const note = notificationSkipNote({
+      endpointRequired: true,
+      saveCredential: false,
+    });
+    expect(isNotApplicableNote(note)).toBe(false);
+    expect(isNotConfiguredNote(note)).toBe(false);
+    expect(note).toContain("OBBLIGATORIO in IT-Wallet 1.4.7 (vedi CI_008)");
   });
 
   it("are not configured when save_credential kept the tool from notifying", () => {
     const note = notificationSkipNote({
+      endpointRequired: true,
+      notificationEndpoint: endpoint,
       notificationId: "n-1",
       saveCredential: true,
     });
@@ -193,13 +223,32 @@ describe("Notification Request checks that did not run", () => {
     expect(note).toContain("issuance.save_credential = false");
   });
 
-  it("are not reached for a deferred credential or a notification_id without notification_endpoint", () => {
-    for (const note of [
-      notificationSkipNote({ saveCredential: false, transactionId: "t-1" }),
-      notificationSkipNote({ notificationId: "n-1", saveCredential: false }),
-    ]) {
+  it("are not reached, saying why, for a deferred credential or a notification_id the tool could not notify", () => {
+    const notes = [
+      notificationSkipNote({
+        endpointRequired: true,
+        saveCredential: false,
+        transactionId: "t-1",
+      }),
+      notificationSkipNote({
+        endpointRequired: true,
+        notificationId: "n-1",
+        saveCredential: false,
+      }),
+      notificationSkipNote({
+        endpointRequired: true,
+        notificationEndpoint: endpoint,
+        notificationId: "n-1",
+        saveCredential: false,
+      }),
+    ];
+    for (const note of notes) {
       expect(isNotApplicableNote(note)).toBe(false);
       expect(isNotConfiguredNote(note)).toBe(false);
     }
+    expect(notes[1]).toContain(
+      "notification_id n-1 ma i suoi metadati non pubblicano notification_endpoint",
+    );
+    expect(notes[2]).toContain("pubblica notification_endpoint");
   });
 });

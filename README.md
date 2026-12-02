@@ -540,7 +540,7 @@ The state each test that does not run gets:
   - Refresh-token suite: no issuance of the run got a refresh token (OPTIONAL). Deferred suite: every credential was issued immediately.
   - Data-model suite of the other credential format.
   - CI_010, CI_012, CI_013: `issuance.credential_offer = unsupported`, the operator's statement that the Issuer issues no Credential Offer (recorded with the run and shown in the report).
-  - CI_088b, CI_161a: no `notification_id` in the Credential Response (OPTIONAL).
+  - CI_088b, CI_161a: no `notification_id` in the Credential Response (OPTIONAL), and the Issuer publishes `notification_endpoint` (REQUIRED in 1.4.7, where CI_008 fails without it; with V1_0 or V1_3 the endpoint may be absent).
   - CI_114: the Issuer offers a single credential configuration.
   - CI_121, CI_134, CI_134a, CI_135: the Type Metadata endpoint answers 404 for the credential's `vct` (MAY; any other error status fails).
   - RPR-82: no `response_types_supported` in the Relying Party metadata.
@@ -552,7 +552,7 @@ The state each test that does not run gets:
   - `trust_anchor.verify = true` with no Trust Anchor in `trust.federation_trust_anchors`.
   - RPR-01, RPR-03, RPR-09, RPR-13, RPR-23, RPR-82, RPR-85, RPR-95 for a Relying Party whose `client_id` uses `x509_hash`: they read federation metadata, while 1.4.7 conveys it in `client_metadata` (set `presentation.verifier` if the Relying Party also publishes federation metadata).
   - Checks that need the credential when the Issuer answered with a `transaction_id`.
-  - CI_088b, CI_161a: a `notification_id` but no `notification_endpoint`.
+  - CI_088b, CI_161a: a `notification_id` but no `notification_endpoint`, or no `notification_endpoint` in 1.4.7 (the reason says which).
   - CI_117, CI_136 for an mdoc PID (they read SD-JWT VC only).
   - Unhandled errors (`ESECUZIONE`).
 
