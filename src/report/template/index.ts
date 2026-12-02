@@ -22,12 +22,18 @@ import { countResults, isTestPlanVersion } from "@/report/verdict";
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
+/**
+ * @param session - The run to report
+ * @param _config - Not read: the report states the wallet version the run
+ *   recorded, never the one configured when the report is created
+ * @param view - The view or views to render
+ */
 export function renderHtml(
   session: ConformanceSession,
-  config?: Config,
+  _config?: Config,
   view: ReportView = "both",
 ): string {
-  const data = buildReportData(session, config);
+  const data = buildReportData(session);
 
   if (view === "executive") return renderSingleView("executive", data);
   if (view === "technical") return renderSingleView("technical", data);
@@ -37,15 +43,12 @@ export function renderHtml(
 
 // ─── Private: layout composers ────────────────────────────────────────────────
 
-function buildReportData(
-  session: ConformanceSession,
-  config?: Config,
-): ReportData {
+function buildReportData(session: ConformanceSession): ReportData {
   const { checks } = session;
 
   const totalChecks = checks.length;
   const counts = countResults(checks.map((c) => c.result));
-  const walletVersion = session.walletVersion ?? config?.wallet.wallet_version;
+  const walletVersion = session.walletVersion;
   const { compliancePct, complianceTier, statusLabel } = resolveVerdict(
     counts,
     {

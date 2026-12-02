@@ -1,3 +1,4 @@
+import { ItWalletSpecsVersion } from "@pagopa/io-wallet-utils";
 import { describe, expect, it } from "vitest";
 
 import type { ConformanceCheck, ConformanceSession } from "@/report/types";
@@ -575,6 +576,22 @@ describe("report template: test plan coverage", () => {
     expect(html).toMatch(
       /<p class="banner-note">[^<]*L&#39;esecuzione non ha registrato la versione delle Regole Tecniche: non può ottenere l&#39;esito «Conformità Completa»/,
     );
+  });
+
+  it("does not take the wallet version of the configuration for one the run did not record", () => {
+    const config = loadConfigWithHierarchy();
+    const html = renderHtml(
+      { ...session(many(3, "PASS")), walletVersion: undefined },
+      {
+        ...config,
+        wallet: { ...config.wallet, wallet_version: ItWalletSpecsVersion.V1_4 },
+      },
+      "executive",
+    );
+
+    expect(html).toContain('<p class="banner-status">Verifica Incompleta</p>');
+    expect(html).not.toContain("Regole Tecniche 1.4");
+    expect(html).toContain("L&#39;esecuzione non ha registrato la versione");
   });
 
   it("calls a V1_4 run complete and names its version without the V", () => {
