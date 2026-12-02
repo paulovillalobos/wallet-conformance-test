@@ -3,16 +3,20 @@
 import { defineIssuanceTest } from "#/config/test-metadata";
 import { createFreshPop, shiftClock } from "#/helpers";
 import {
+  assertParErrorResponse,
   buildTamperedPopJwt,
   createExpiredAttestationResponse,
   createFakeAttestationResponse,
   createTamperedAttestationResponse,
+  createUntrustedProviderAttestationResponse,
   signThenTamperPayload,
   signWithCustomIss,
   signWithHS256,
   signWithMismatchedAlgorithm,
   signWithWrongKey,
   signWithWrongKid,
+  UNTRUSTED_CLIENT_ATTESTATION,
+  UNTRUSTED_WALLET_PROVIDER_URL,
   withParOverrides,
   withSignJwtOverride,
 } from "#/helpers/par-validation-helpers";
@@ -122,6 +126,44 @@ testConfigs.forEach((testConfig) => {
         pushedAuthorizationRequestEndpoint,
         scope: catalogScope,
         walletAttestation: attestationOverride ?? walletAttestationResponse,
+      });
+    }
+
+    // A PAR whose Wallet Attestation does not chain to the Trust Anchor
+    // (CI_030, CI_035). The suite setup sent the same PAR with the tool's
+    // attestation and the Issuer accepted it, so a refusal here is about
+    // the Wallet Provider's trust.
+    async function runParStepOutsideFederation(
+      untrusted: Parameters<
+        typeof createUntrustedProviderAttestationResponse
+      >[2],
+    ): Promise<PushedAuthorizationRequestResponse> {
+      const config = orchestrator.getConfig();
+      const attestation = await createUntrustedProviderAttestationResponse(
+        {
+          trust: config.trust,
+          trustAnchor: config.trust_anchor,
+          wallet: config.wallet,
+        },
+        walletAttestationResponse.unitKey,
+        untrusted,
+      );
+      const popAttestation = await createFreshPop({
+        authorizationServer,
+        ioWalletSdkConfig,
+        walletAttestationResponse: { ...attestation, created: true },
+      });
+      const step = new testConfig.pushedAuthorizationRequestStepClass(
+        loadConfigWithHierarchy(),
+        createQuietLogger(),
+      );
+      return step.run({
+        baseUrl: config.issuance.url,
+        credentialConfigurationIds: [testConfig.credentialConfigurationId],
+        popAttestation,
+        pushedAuthorizationRequestEndpoint,
+        scope: catalogScope,
+        walletAttestation: attestation,
       });
     }
 
@@ -968,33 +1010,18 @@ testConfigs.forEach((testConfig) => {
       let testSuccess = false;
       try {
         log.debug(
-          "→ Creating attestation from a Wallet Provider not registered in the federation...",
+          `→ Sending a PAR with an attestation of ${UNTRUSTED_WALLET_PROVIDER_URL}, signed outside the federation...`,
         );
-        const config = orchestrator.getConfig();
-        const fakeAttestation = await createFakeAttestationResponse(
-          {
-            trust: config.trust,
-            trustAnchor: config.trust_anchor,
-            wallet: config.wallet,
-          },
-          {
-            provider: await loadJwks(
-              config.wallet.backup_storage_path,
-              buildJwksPath("wallet_unit"),
-            ),
-          },
-        );
-
-        log.debug("→ Sending PAR request with unregistered Wallet Provider...");
-        const result = await runParStep(
-          testConfig.pushedAuthorizationRequestStepClass,
-          fakeAttestation,
-        );
+        const result = await runParStepOutsideFederation({
+          walletProviderBaseUrl: UNTRUSTED_WALLET_PROVIDER_URL,
+        });
 
         log.debug(
           "→ Validating issuer rejected the unregistered Wallet Provider...",
         );
-        expect(result.success).toBe(false);
+        expect(() =>
+          assertParErrorResponse(result, UNTRUSTED_CLIENT_ATTESTATION),
+        ).not.toThrow();
 
         testSuccess = true;
       } finally {
@@ -1098,6 +1125,37 @@ testConfigs.forEach((testConfig) => {
 
         log.debug("→ Validating issuer rejected the request...");
         expect(result.success).toBe(false);
+
+        testSuccess = true;
+      } finally {
+        log.testCompleted(DESCRIPTION, testSuccess);
+      }
+    });
+
+    // -----------------------------------------------------------------------
+    // CI_035 — Wallet Provider Trust Chain Evaluation
+    // -----------------------------------------------------------------------
+
+    test("CI_035: Wallet Provider Trust Chain Evaluation | Issuer rejects a PAR whose Wallet Attestation names the configured Wallet Provider but is signed by another key, with x5c and trust_chain that do not lead to the Trust Anchor", async () => {
+      const log = baseLog.withTag("CI_035");
+      const DESCRIPTION =
+        "Issuer rejected a Wallet Attestation in the configured Wallet Provider's name, signed by another key, whose x5c and trust_chain do not lead to the Trust Anchor";
+
+      log.start(
+        "Conformance test: Verifying Wallet Provider Trust Chain evaluation",
+      );
+
+      let testSuccess = false;
+      try {
+        log.debug(
+          "→ Sending a PAR with an attestation in the Wallet Provider's name, signed by a fresh key, with a Subordinate Statement and x5c not signed by the Trust Anchor...",
+        );
+        const result = await runParStepOutsideFederation({});
+
+        log.debug("→ Validating issuer rejected the request...");
+        expect(() =>
+          assertParErrorResponse(result, UNTRUSTED_CLIENT_ATTESTATION),
+        ).not.toThrow();
 
         testSuccess = true;
       } finally {

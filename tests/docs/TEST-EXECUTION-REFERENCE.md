@@ -22,8 +22,6 @@ The issuance flow validates credential issuance conformance according to [Creden
 
 - **CI_009**: Inspects the `metadata` object inside the Entity Configuration and verifies that the `openid_credential_verifier` key is present. This sub-object is required when the Credential Issuer acts as a verifier during user authentication (i.e., when it requests a PID presentation from the Wallet Instance via OpenID4VP). Fails if the key is absent.
 
-- **CI_035**: Not run; stored as `NOT_REACHED` (a limitation of the tool), so an issuance run cannot read "Conformità Completa". The test plan asks that the Credential Issuer evaluates the Wallet Provider's Trust Chain, but the Wallet Attestation also carries `x5c` (REQUIRED) and the Issuer may trust that certificate or resolve the chain from the federation endpoints itself: neither an accepted PAR nor a PAR refused for an altered `trust_chain` shows that the chain was evaluated. The tool's Wallet Attestation carries the `trust_chain` (the Wallet Provider's Entity Configuration and the local Trust Anchor's Subordinate Statement about it) in every version.
-
 - **CI_036**: Verifies that the Credential Issuer retrieves federation metadata via the `.well-known/openid-federation` endpoint. Confirms that metadata was discovered via the federation and that the entity statement contains `openid_credential_issuer` metadata.
 
 - **CI_037**: Verifies that the Credential Issuer establishes trust in the Wallet Provider via the federation. Confirms that PAR was accepted and that the fetched entity statement includes `federation_entity` metadata.
@@ -80,7 +78,9 @@ These are negative tests: each sends a deliberately malformed PAR request and ve
 
 - **CI_028c**: Builds a PoP JWT with `iat` 11 minutes in the past and `exp` 10 minutes in the past, making it already expired at request time. Verifies that the issuer validates the PoP expiration time and rejects an expired PoP.
 
-- **CI_030**: Sends a PAR request with a Wallet Attestation from a Wallet Provider that is not registered in the trust federation. Verifies that the issuer rejects the request, confirming it validates the Wallet Provider's membership in the federation.
+- **CI_030**: Sends a PAR request with a Wallet Attestation of a Wallet Provider the federation does not know (`https://untrusted-wallet-provider.wct.example.org`), signed with a fresh key whose `x5c` and `trust_chain` do not lead to the configured Trust Anchor. Passes when the issuer answers HTTP 401 `invalid_client` (credential-issuance-endpoint.rst, PAR errors: client authentication failed) or HTTP 400 or 401 `invalid_client_attestation` (draft-ietf-oauth-attestation-based-client-auth-07 §6.2, which 1.4.7 cites), fails otherwise.
+
+- **CI_035**: Sends a PAR request with a Wallet Attestation in the configured Wallet Provider's name (its entity identifier as `iss`) but signed by a fresh key, with an `x5c` and a `trust_chain` that are consistent with that key but do not lead to the configured Trust Anchor: the `x5c` intermediate and the Subordinate Statement in `trust_chain` are signed by a fresh key instead of the Trust Anchor. Every way of evaluating the Wallet Provider's trust refuses it: resolving the Wallet Provider in the federation gives its real key, which did not sign the attestation; the `x5c` path and the `trust_chain` do not reach the Trust Anchor. An issuer that only checks the signature against the key in `x5c` accepts it. Passes on the answers CI_030 accepts, fails otherwise. The suite setup sent the same PAR with the tool's own attestation and the issuer accepted it, so the refusal is about the Wallet Provider's trust.
 
 - **CI_031**: Sends a PAR request with a wallet attestation that has been tampered with (e.g., modified `sub` claim). Verifies that the issuer detects the invalid cryptographic signature of the attestation and rejects the request.
 

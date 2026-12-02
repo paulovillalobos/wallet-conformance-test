@@ -1,4 +1,8 @@
 import {
+  assertCredentialErrorResponse,
+  type ExpectedErrorResponse,
+} from "#/helpers/credential-validation-helpers";
+import {
   createClientAttestationPopJwt,
   CreatePushedAuthorizationRequestOptions,
   Jwk,
@@ -7,6 +11,9 @@ import {
 } from "@pagopa/io-wallet-oauth2";
 import { IoWalletSdkConfig } from "@pagopa/io-wallet-utils";
 import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import {
   createAttestation,
@@ -204,6 +211,32 @@ export async function createFakeAttestationResponse(
   };
 }
 
+/** A Wallet Provider the federation does not know (CI_030). */
+export const UNTRUSTED_WALLET_PROVIDER_URL =
+  "https://untrusted-wallet-provider.wct.example.org";
+
+/**
+ * PAR refused for client authentication. credential-issuance-endpoint.rst,
+ * PAR errors: "401 Unauthorized [REQUIRED] invalid_client ... Client
+ * Authentication failed (for example in case of unknown client ...)".
+ * draft-ietf-oauth-attestation-based-client-auth-07 §6.2 (cited by 1.4.7):
+ * "invalid_client_attestation MAY be used in addition to the more general
+ * invalid_client", with no status of its own (400 or 401).
+ */
+export const UNTRUSTED_CLIENT_ATTESTATION: readonly ExpectedErrorResponse[] = [
+  { error: "invalid_client", status: 401 },
+  { error: "invalid_client_attestation", status: 400 },
+  { error: "invalid_client_attestation", status: 401 },
+];
+
+/** See assertCredentialErrorResponse; the PAR step reports errors alike. */
+export function assertParErrorResponse(
+  result: PushedAuthorizationRequestResponse,
+  expected: ExpectedErrorResponse | readonly ExpectedErrorResponse[],
+): void {
+  assertCredentialErrorResponse(result, expected);
+}
+
 /**
  * Creates a fake AttestationResponse whose wallet attestation JWT has a
  * tampered payload, breaking its cryptographic signature.
@@ -242,6 +275,54 @@ export async function createTamperedAttestationResponse(
     providerKey: fakeKey,
     unitKey: fakeKey,
   };
+}
+
+/**
+ * A Wallet Attestation signed by a fresh key, whose x5c and trust_chain are
+ * consistent with each other but do not lead to the configured Trust
+ * Anchor: a fresh Trust Anchor key signs the Subordinate Statement and the
+ * x5c intermediate. It binds the given unit key, so the PoP and the Request
+ * Object still verify.
+ * - CI_030: a Wallet Provider the federation does not know
+ *   (`walletProviderBaseUrl`).
+ * - CI_035: the configured Wallet Provider (the default). Its federation
+ *   Entity Configuration publishes another key, so the attestation fails
+ *   whichever way the Issuer evaluates the Wallet Provider's trust: by
+ *   resolving it in the federation, from x5c or from trust_chain.
+ */
+export async function createUntrustedProviderAttestationResponse(
+  options: LoadAttestationOptions,
+  unitKey: KeyPair,
+  {
+    walletProviderBaseUrl = options.wallet.wallet_provider_base_url,
+  }: { walletProviderBaseUrl?: string } = {},
+): Promise<Omit<AttestationResponse, "created">> {
+  const dir = mkdtempSync(path.join(tmpdir(), "wct-untrusted-wp-"));
+  try {
+    const providerKey = await createKeys();
+    const attestation = await createAttestation(
+      {
+        trust: {
+          ...options.trust,
+          ca_cert_path: path.join(dir, "ca"),
+          certificate_subject:
+            "CN=untrusted-trust-anchor.wct.example.org, O=Untrusted, C=IT",
+          federation_trust_anchors_jwks_path: path.join(dir, "trust_anchor"),
+        },
+        trustAnchor: options.trustAnchor,
+        wallet: {
+          ...options.wallet,
+          backup_storage_path: path.join(dir, "backup"),
+          wallet_provider_base_url: walletProviderBaseUrl,
+        },
+      },
+      providerKey,
+      unitKey,
+    );
+    return { attestation, providerKey, unitKey };
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 }
 
 /**
