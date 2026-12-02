@@ -122,7 +122,7 @@ export function checkQrCodeBaseUrl(options: {
   const entityId = federationEntityIdFromClientId(options.clientId);
   if (entityId === undefined) {
     notRun.push(
-      "client_id usa il prefisso x509_hash: è l'hash di un certificato e non è stato confrontato con il sub della Entity Configuration",
+      "client_id usa il prefisso x509_hash: è l'hash di un certificato e non è stato confrontato con il sub dell'Entity Configuration",
     );
   } else if (entityId !== extractClientIdPrefix(options.entityId).clientId) {
     throw new Error(

@@ -57,7 +57,7 @@ export function renderExecutiveView(
       ? `<aside class="critical-box" aria-labelledby="critical-title">
           <h3 id="critical-title" class="critical-title">Problemi critici che richiedono un'azione correttiva:</h3>
           <ul class="critical-list">
-            ${criticalChecks.map((c) => `<li>${escapeHtml(c.description)}${c.result === "ERROR" ? " (errore nella preparazione del test)" : ""}</li>`).join("\n            ")}
+            ${criticalChecks.map((c) => `<li>${escapeHtml(c.description)}${c.result === "ERROR" ? " (errore nella preparazione della suite)" : ""}</li>`).join("\n            ")}
           </ul>
         </aside>`
       : "";
@@ -91,7 +91,7 @@ export function renderExecutiveView(
             <span class="metric-value">${failCount}</span>
           </article>
           <article class="metric-card failed">
-            <span class="metric-label">Errori di preparazione</span>
+            <span class="metric-label">Errori di preparazione della suite</span>
             <span class="metric-value">${errorCount}</span>
           </article>
           <article class="metric-card partial">
@@ -164,7 +164,7 @@ function renderOutcomeSentence(
   const ran = `Su ${counts.totalChecks} controlli di conformità, ${plural(counts.passCount, "è stato superato", "sono stati superati")} con successo e ${plural(counts.failCount, "è fallito", "sono falliti")}.`;
   const notRun = [
     counts.errorCount > 0
-      ? `${plural(counts.errorCount, "non è stato eseguito", "non sono stati eseguiti")} per un errore nella preparazione del test causato dalla risposta della soluzione sotto verifica, e ${counts.errorCount === 1 ? "conta" : "contano"} come ${counts.errorCount === 1 ? "fallito" : "falliti"} (causa: ${causes})`
+      ? `${plural(counts.errorCount, "non è stato eseguito", "non sono stati eseguiti")} per un errore nella preparazione della suite causato dalla risposta della soluzione sotto verifica, e ${counts.errorCount === 1 ? "conta" : "contano"} come ${counts.errorCount === 1 ? "fallito" : "falliti"} (causa: ${causes})`
       : undefined,
     counts.notReachedCount > 0
       ? `${plural(counts.notReachedCount, "non è stato raggiunto", "non sono stati raggiunti")} per una precondizione non soddisfatta o un limite dello strumento o della configurazione`
@@ -189,5 +189,5 @@ function renderRateSentence(
 ): string {
   return compliancePct === undefined
     ? `Nessun controllo è stato valutato: il tasso di conformità non è disponibile (n/d) e lo stato complessivo è «${escapeHtml(statusLabel)}».`
-    : `Su ${assessedCount} controlli valutati (superati, falliti ed errori di preparazione) il tasso di conformità è del ${compliancePct}% e lo stato complessivo è «${escapeHtml(statusLabel)}».`;
+    : `Su ${assessedCount} controlli valutati (superati, falliti ed errori di preparazione della suite) il tasso di conformità è del ${compliancePct}% e lo stato complessivo è «${escapeHtml(statusLabel)}».`;
 }

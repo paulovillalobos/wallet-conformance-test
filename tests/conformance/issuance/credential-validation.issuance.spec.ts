@@ -398,7 +398,7 @@ testConfigs.forEach((testConfig) => {
           );
           skip(
             notApplicable(
-              "il Credential Issuer non pubblica batch_credential_issuance nei metadati: l'emissione batch è opzionale",
+              "il Credential Issuer non pubblica batch_credential_issuance nei metadati: l'emissione batch è OPZIONALE",
             ),
           );
           return;

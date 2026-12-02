@@ -72,11 +72,11 @@ Sì. Nel file `config.ini`, alla voce `credential_types[]`, è possibile elencar
 Ogni esecuzione salva i risultati nel database `data/wct.db` e stampa nella console l'ID dell'esecuzione. Il report si genera dopo, con `wct report list` per trovare l'esecuzione e `wct report create <run_id|latest> html` (o `pdf`), e viene scritto nella directory corrente. Ogni controllo si trova in uno dei sei stati seguenti, con il motivo per quelli non eseguiti:
 - **PASS / FAIL**: il controllo è stato eseguito ed è superato o fallito, con i dettagli dell'errore.
 - **ERROR**: la preparazione della suite è fallita per la risposta della soluzione sotto verifica; conta come fallito.
-- **NOT_REACHED**: non eseguito per una precondizione o un limite dello strumento o della configurazione.
+- **NOT_REACHED**: non eseguito per una precondizione non soddisfatta o un limite del tool o della configurazione.
 - **NOT_CONFIGURED**: richiesto, ma la configurazione dell'esecuzione lo ha escluso; il motivo indica cosa impostare.
 - **NOT_APPLICABLE**: la soluzione sotto verifica non usa la funzionalità OPZIONALE che il controllo richiede (es. emissione batch non supportata).
 
-«Conformità Completa» significa che ogni controllo che lo strumento implementa per IT-Wallet 1.4.7 è stato eseguito e superato; solo i controlli NOT_APPLICABLE possono esserne esclusi. Lo strumento non implementa tutto il piano di test 1.4.7: il report indica quanti controlli del piano implementa ed elenca gli altri. Un'esecuzione con `wallet_version` V1_0 o V1_3, o che non ha registrato la versione, non può ottenere l'esito «Conformità Completa», perché lo strumento implementa solo il piano di test 1.4.7. Un'esecuzione non terminata o parziale risulta «Verifica Parziale». Per la presentazione servono due esecuzioni (same-device e cross-device) combinate con `wct report create <id> html --with <id>`.
+«Conformità Completa» significa che ogni controllo che il tool implementa per IT-Wallet 1.4.7 è stato eseguito e superato; solo i controlli NOT_APPLICABLE possono esserne esclusi. Il tool non implementa tutto il piano di test 1.4.7: il report indica quanti controlli del piano implementa ed elenca gli altri. Un'esecuzione con `wallet_version` V1_0 o V1_3, o che non ha registrato la versione, non può ottenere l'esito «Conformità Completa», perché il tool implementa solo il piano di test 1.4.7. Un'esecuzione non terminata o parziale risulta «Verifica Parziale». Per la presentazione servono due esecuzioni (same-device e cross-device) combinate con `wct report create <id> html --with <id>`.
 
 #### 11. Come interpretare i codici errore (es. CI_015, RPR-03)?
 Questi codici corrispondono alla **Test Matrix ufficiale** delle specifiche IT-Wallet. Una descrizione dettagliata di ogni controllo effettuato è disponibile nel file `TEST-EXECUTION-REFERENCE.md` all'interno della documentazione del tool.
@@ -230,7 +230,7 @@ You can increase the log level to see protocol exchange details:
 
 #### 14. Where can I inspect the exchanged JWTs (PAR requests, Tokens, Credentials)?
 `DEBUG` level logs print JWT payloads and headers. Additionally:
-- The log file (`log_file`, default `./data/logs/test_run.log`) has a line for each test, with the reason of those that did not run.
+- The log file (`log_file`, default `./data/logs/test_run.log`) has a line for each test, with the reason for those that did not run.
 - If developing custom tests, you can use `orchestrator.getLog()` to print specific information.
 
 #### 15. How do the local federation servers work exactly?

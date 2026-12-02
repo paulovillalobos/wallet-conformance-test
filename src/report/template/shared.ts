@@ -94,7 +94,7 @@ export function renderCheckCard(check: ConformanceCheck): string {
 
   if (result === "ERROR") {
     const problemText = escapeHtml(
-      errorMessage ?? "La preparazione del test non è riuscita.",
+      errorMessage ?? "La preparazione della suite non è riuscita.",
     );
     return `
       <article class="check-card fail">
@@ -114,7 +114,7 @@ export function renderCheckCard(check: ConformanceCheck): string {
         </div>
         <div class="detail-stack">
           <div class="detail-box">
-            <span class="detail-label">Errore nella preparazione del test causato dalla risposta della soluzione sotto verifica (il controllo non è stato eseguito e conta come fallito):</span>
+            <span class="detail-label">Errore nella preparazione della suite causato dalla risposta della soluzione sotto verifica (il controllo non è stato eseguito e conta come fallito):</span>
             <p class="detail-text">${problemText}</p>
           </div>
         </div>
@@ -218,8 +218,8 @@ export function renderComplianceBanner({
     errorCount > 0
       ? counted(
           errorCount,
-          "controllo in errore nella preparazione del test (conta come fallito)",
-          "controlli in errore nella preparazione del test (contano come falliti)",
+          "controllo in errore nella preparazione della suite (conta come fallito)",
+          "controlli in errore nella preparazione della suite (contano come falliti)",
         )
       : undefined,
     notReachedCount > 0

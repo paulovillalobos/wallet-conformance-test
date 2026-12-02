@@ -59,7 +59,7 @@ describe("report template: compliance rate", () => {
     // 2 passed out of 4 assessed checks, whatever else the run holds.
     expect(html).toContain('<div class="banner-percent">50%</div>');
     expect(html).toContain(
-      "Su 4 controlli valutati (superati, falliti ed errori di preparazione)",
+      "Su 4 controlli valutati (superati, falliti ed errori di preparazione della suite)",
     );
   });
 
@@ -267,7 +267,7 @@ describe("report template: checks that did not run", () => {
     );
 
     expect(html).toContain("ERRORE");
-    expect(html).toContain("Errore nella preparazione del test");
+    expect(html).toContain("Errore nella preparazione della suite");
     expect(html).toContain("PAR refused (400)");
     expect(html).toContain("NON RAGGIUNTO");
     expect(html).toContain("no trust_chain");
@@ -295,12 +295,12 @@ describe("report template: checks that did not run", () => {
     const metric = (label: string, value: number) =>
       `<span class="metric-label">${label}</span>\n            <span class="metric-value">${value}</span>`;
     expect(html).toContain(metric("Controlli Totali", 20));
-    expect(html).toContain(metric("Errori di preparazione", 3));
+    expect(html).toContain(metric("Errori di preparazione della suite", 3));
     expect(html).toContain(metric("Non raggiunti", 4));
     expect(html).toContain(metric("Non configurati", 5));
     expect(html).toContain(metric("Non applicabili", 6));
     expect(html).toContain(
-      "3 controlli in errore nella preparazione del test (contano come falliti) · 4 controlli non raggiunti · 5 controlli non configurati · 6 controlli non applicabili",
+      "3 controlli in errore nella preparazione della suite (contano come falliti) · 4 controlli non raggiunti · 5 controlli non configurati · 6 controlli non applicabili",
     );
   });
 
@@ -325,11 +325,11 @@ describe("report template: checks that did not run", () => {
     );
 
     expect(html).toContain(
-      `Su 6 controlli di conformità, 1 è stato superato con successo e 0 sono falliti. Dei restanti, 2 non sono stati eseguiti per un errore nella preparazione del test causato dalla risposta della soluzione sotto verifica, e contano come falliti (causa: «PAR refused (400)»), 1 non è stato raggiunto per una precondizione non soddisfatta o un limite dello strumento o della configurazione, 1 è richiesto ma è stato disabilitato dalla configurazione di questa esecuzione e 1 non si applica perché la soluzione sotto verifica non usa una funzionalità OPZIONALE.`,
+      `Su 6 controlli di conformità, 1 è stato superato con successo e 0 sono falliti. Dei restanti, 2 non sono stati eseguiti per un errore nella preparazione della suite causato dalla risposta della soluzione sotto verifica, e contano come falliti (causa: «PAR refused (400)»), 1 non è stato raggiunto per una precondizione non soddisfatta o un limite dello strumento o della configurazione, 1 è richiesto ma è stato disabilitato dalla configurazione di questa esecuzione e 1 non si applica perché la soluzione sotto verifica non usa una funzionalità OPZIONALE.`,
     );
     expect(html).not.toContain("configurazione della suite");
     expect(html).toContain(
-      "CI_088 description (errore nella preparazione del test)",
+      "CI_088 description (errore nella preparazione della suite)",
     );
   });
 });

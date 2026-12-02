@@ -1593,7 +1593,7 @@ describe(`[${testConfig.name}] Credential Presentation Tests`, () => {
         // define the parameter for the Relying Party, so it is optional.
         skip(
           notApplicable(
-            "response_types_supported non è presente: RPR-82 lo verifica solo se presente (il parametro è opzionale per la Relying Party in IT-Wallet 1.4.7)",
+            "response_types_supported non è presente: RPR-82 lo verifica solo se presente (il parametro è OPZIONALE per la Relying Party in IT-Wallet 1.4.7)",
           ),
         );
         return;
