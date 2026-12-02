@@ -159,6 +159,36 @@ describe("AuthorizeDefaultStep headless PID authorization", () => {
     );
   });
 
+  describe("Chromium launch errors", () => {
+    it("says how to allow the sandbox when the runtime blocks it, without turning it off", async () => {
+      mockLaunch.mockRejectedValue(
+        new Error(
+          "Failed to launch the browser process! [0101/000000.000000:FATAL:zygote_host_impl_linux.cc(128)] Failed to move to new namespace: PID namespaces supported, Network namespace supported, but failed: errno = Operation not permitted",
+        ),
+      );
+
+      const error = await runHeadlessPidFlow(true).catch((e: unknown) => e);
+
+      expect(error).toMatchObject({
+        code: "CHROMIUM_SANDBOX_UNAVAILABLE",
+        name: "ToolError",
+      });
+      expect((error as Error).message).toContain(
+        "--security-opt seccomp=<profile.json>",
+      );
+      expect(mockLaunch).toHaveBeenCalledOnce();
+    });
+
+    it("keeps any other launch error as CHROMIUM_LAUNCH_FAILED", async () => {
+      const error = await runHeadlessPidFlow(true).catch((e: unknown) => e);
+
+      expect(error).toMatchObject({
+        code: "CHROMIUM_LAUNCH_FAILED",
+        name: "ToolError",
+      });
+    });
+  });
+
   describe("callback server lifecycle", () => {
     it("closes the callback server when the browser fails to launch", async () => {
       await expect(runHeadlessPidFlow(true)).rejects.toThrow(

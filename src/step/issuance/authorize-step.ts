@@ -555,10 +555,7 @@ async function completeAuthorizeHeadless({
       headless: true,
     })
     .catch((error: unknown) => {
-      throw new ToolError(
-        `Chromium did not start for the headless authorization: ${error instanceof Error ? error.message : String(error)}`,
-        "CHROMIUM_LAUNCH_FAILED",
-      );
+      throw chromiumLaunchError(error);
     });
 
   try {
@@ -681,6 +678,31 @@ async function completeAuthorizeHeadless({
   } finally {
     await browser.close();
   }
+}
+
+// What Chromium says when the runtime blocks its sandbox (e.g. Docker's
+// default seccomp profile).
+const CHROMIUM_SANDBOX_ERROR =
+  /Failed to move to new namespace|No usable sandbox|setuid sandbox/i;
+
+/**
+ * The ToolError of a headless Chromium that did not start. The headless
+ * authorization keeps Chromium's sandbox, since it loads the target's pages;
+ * when the runtime blocks it, the error says how to allow it rather than
+ * how to turn it off.
+ */
+export function chromiumLaunchError(error: unknown): ToolError {
+  const message = error instanceof Error ? error.message : String(error);
+  if (CHROMIUM_SANDBOX_ERROR.test(message)) {
+    return new ToolError(
+      `Chromium's sandbox cannot start here, and the headless authorization does not run without it because it loads the target's pages. In Docker, run the headless authorization from a local install instead, or a container with a seccomp profile that allows Chromium's sandbox (docker run --security-opt seccomp=<profile.json> ...; not verified, see README "Chromium in the Image"): ${message}`,
+      "CHROMIUM_SANDBOX_UNAVAILABLE",
+    );
+  }
+  return new ToolError(
+    `Chromium did not start for the headless authorization: ${message}`,
+    "CHROMIUM_LAUNCH_FAILED",
+  );
 }
 
 // The demo CIE OIDC IdP the headless authorization prefers, whose test
