@@ -224,8 +224,9 @@ and returns the authorization code.
     | "query";
   rpMetadata: {                    // Relying Party metadata (ItWalletCredentialVerifierMetadata)
     application_type: "web";
-    authorization_encrypted_response_alg: string;  // e.g. "ECDH-ES"
-    authorization_encrypted_response_enc: string;  // e.g. "A256GCM"
+    encrypted_response_enc_values_supported?: string[]; // 1.3+: JWE enc values, e.g. ["A128GCM", "A256GCM"]
+    authorization_encrypted_response_alg?: string; // 1.0 only, optional: e.g. "ECDH-ES"
+    authorization_encrypted_response_enc?: string; // 1.0 only, optional: e.g. "A256GCM"
     authorization_signed_response_alg: string;     // e.g. "ES256"
     client_id: string;             //   RP identifier URL
     client_name: string;
@@ -773,8 +774,9 @@ from available credentials, and creates the authorization response.
   }>;
   verifierMetadata: {              // Verifier metadata (ItWalletCredentialVerifierMetadata)
     application_type: "web";
-    authorization_encrypted_response_alg: string;  // e.g. "ECDH-ES"
-    authorization_encrypted_response_enc: string;  // e.g. "A256GCM"
+    encrypted_response_enc_values_supported?: string[]; // 1.3+: JWE enc values, e.g. ["A128GCM", "A256GCM"]
+    authorization_encrypted_response_alg?: string; // 1.0 only, optional: e.g. "ECDH-ES"
+    authorization_encrypted_response_enc?: string; // 1.0 only, optional: e.g. "A256GCM"
     authorization_signed_response_alg: string;     // e.g. "ES256"
     client_id: string;             //   RP identifier URL
     client_name: string;
@@ -1053,8 +1055,9 @@ Key fields:
 ```typescript
 {
   application_type: "web";
-  authorization_encrypted_response_alg: string;  // JWE alg, e.g. "ECDH-ES"
-  authorization_encrypted_response_enc: string;  // JWE enc, e.g. "A256GCM"
+  encrypted_response_enc_values_supported?: string[]; // 1.3+: JWE enc values, e.g. ["A128GCM", "A256GCM"]
+  authorization_encrypted_response_alg?: string; // 1.0 only, optional: JWE alg, e.g. "ECDH-ES"
+  authorization_encrypted_response_enc?: string; // 1.0 only, optional: JWE enc, e.g. "A256GCM"
   authorization_signed_response_alg: string;     // JWS alg for signed response, e.g. "ES256"
   client_id: string;                             // RP identifier URL
   client_name: string;

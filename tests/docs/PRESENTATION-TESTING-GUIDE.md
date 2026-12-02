@@ -100,10 +100,11 @@ authorize_request_url = https://rp.example.com/auth?client_id=https://rp.example
 > expired by the time the next one runs.
 >
 > A static `authorize_request_url` is therefore only reliable when you limit the run to the
-> **happy flow test alone**:
+> **happy flow spec file alone** (`--tests` takes spec file name filters; the report marks such
+> a run "Verifica Parziale"):
 >
 > ```bash
-> wct test:presentation --tests HappyFlowPresentation
+> wct test:presentation --tests happy
 > ```
 >
 > For any other scenario — running the full suite or automating in CI — use
@@ -113,13 +114,14 @@ authorize_request_url = https://rp.example.com/auth?client_id=https://rp.example
 > The `redirect-uri` spec posts to the Relying Party once per test, and a Relying Party may
 > accept only one response per session, so each of its tests opens its own session. With
 > `authorize_request_script` the script runs once per test; with a static URL, a test whose
-> new session cannot be opened is skipped with that reason.
+> new session cannot be opened is reported as `NOT_CONFIGURED` with that reason.
 
 ### `authorize_request_script` — dynamic URL via script
 
 When the RP creates a new authorization request on every run (the standard case), configure a
 script that calls the RP's API and prints the resulting URL to `stdout`. The tool
-executes this script before each test run and uses the URL it outputs. The script must be executable and can be any kind of script (bash, Python, Node.js, etc.) as long as it meets the contract below.
+runs this script once per spec file, and once more for each `redirect-uri` test, which needs its
+own session, and uses the URL it outputs. The script must be executable and can be any kind of script (bash, Python, Node.js, etc.) as long as it meets the contract below.
 
 ```ini
 [presentation]
@@ -134,7 +136,7 @@ Contract for the script:
 | **Stdout**     | Print exactly one line: the full authorization request URL.          |
 | **Exit code**  | Exit `0` on success; any non-zero exit code is treated as a failure. |
 | **Timeout**    | The tool waits up to **15 seconds** for the script to complete.      |
-| **Stderr**     | Written to the tool's own stderr for debugging; not parsed.          |
+| **Stderr**     | Captured, not parsed; shown only in the error when the script fails. |
 
 #### Example script
 
@@ -169,10 +171,12 @@ Cross Device Flow the response is an HTTP 200 `application/json` body without `r
 and the Wallet Instance is not required to perform any further step; the user-agent continues
 the flow through the RP's status endpoint instead.
 
-The tests that assert the `redirect_uri` / `response_code` requirements (RPR-01, RPR-19, RPR-28,
-RPR-83 and RPR-112) therefore run only when `flow_type = same-device`, and are reported as
-skipped otherwise. Leaving the value at its `cross-device` default against a same-device session
-skips those tests; setting `same-device` against a cross-device session reports them as failures.
+The tests that need the `redirect_uri` therefore run only when `flow_type = same-device` and are
+reported as `NOT_CONFIGURED` otherwise: RPR-01, RPR-19, RPR-28, RPR-83, RPR-84a and RPR-112 in
+`happy.presentation.spec.ts`, and RPR-29 to RPR-34, RPR-42 to RPR-45, RPR-56 to RPR-59 and RPR-69
+to RPR-72 in `redirect-uri.presentation.spec.ts`. Leaving the value at its `cross-device` default
+against a same-device session leaves those tests out; setting `same-device` against a
+cross-device session reports them as failures.
 
 `flow_type` also selects which half of RPR-84 runs. A single `authorize_request_url` identifies
 one Relying Party session in one engagement mode, so RPR-84 ("Relying Party supports **both**

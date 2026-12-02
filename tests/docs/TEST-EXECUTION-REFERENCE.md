@@ -10,7 +10,7 @@ The issuance flow validates credential issuance conformance according to [Creden
 
 - **CI_002**: Verifies that the `.well-known/openid-federation` endpoint returns a response with `Content-Type: application/entity-statement+jwt`. Validated indirectly: the step succeeds only if the JWT is parsed correctly, which requires the server to serve the correct MIME type.
 
-- **CI_003**: Verifies that the Entity Configuration JWT is signed and was discovered through the OpenID Federation path. Checks that the HTTP response status is 200 and that the metadata was obtained via federation (not a fallback), confirming the issuer participates in the trust chain.
+- **CI_003**: Verifies that the Entity Configuration JWT is signed and was discovered through the OpenID Federation path. Checks that the HTTP response status is 200 and that the metadata was obtained via federation (not a fallback), confirming the issuer participates in the trust chain. Runs only with `trust_anchor.verify = true`; with the default `false` it is reported as `NOT_CONFIGURED`.
 
 - **CI_004**: Runs only with `trust_anchor.verify = true`. Builds and validates the Credential Issuer's Trust Chain up to a Trust Anchor in `trust.federation_trust_anchors`: every Entity Configuration verifies with its own keys, each Subordinate Statement is fetched from the `federation_fetch_endpoint` its issuer publishes and verifies with that issuer's key, and the chain ends at a configured Trust Anchor. It then checks that the Subordinate Statement about the Credential Issuer comes from one of its `authority_hints`, names it as `sub`, and that its `jwks` contains the key that signed the Credential Issuer's Entity Configuration. Skipped (not reached, a configuration limitation) when no Trust Anchor is configured; with `trust_anchor.verify = false` it is not configured, which blocks a complete verdict.
 
@@ -18,7 +18,7 @@ The issuance flow validates credential issuance conformance according to [Creden
 
 - **CI_006**: Parses the Entity Configuration JWT payload and validates the presence and correct type of all six mandatory top-level claims: `iss` (issuer URL), `sub` (subject URL), `iat` (issued-at Unix timestamp), `exp` (expiration Unix timestamp), `jwks` (JSON Web Key Set), and `metadata` (federation metadata object). Uses Zod schema validation.
 
-- **CI_008**: Inspects the `metadata` object inside the Entity Configuration and verifies that it contains three required sub-objects: `federation_entity` (OpenID Federation entity metadata), `oauth_authorization_server` (OAuth 2.0 authorization server metadata including token and PAR endpoints), and `openid_credential_issuer` (credential-specific metadata including credential endpoint and supported types). Fails if any section is absent, if the credential configuration under test declares no `format` or one IT-Wallet does not allow (`dc+sd-jwt` or `mso_mdoc`; `vc+sd-jwt` only in 1.0; credential-issuer-metadata.rst), or if `notification_endpoint` is not an HTTPS URL; with V1_4 also when it is missing (credential-issuer-metadata.rst: "notification_endpoint REQUIRED").
+- **CI_008**: Inspects the `metadata` object inside the Entity Configuration and verifies that it contains three required sub-objects: `federation_entity` (OpenID Federation entity metadata), `oauth_authorization_server` (OAuth 2.0 authorization server metadata including token and PAR endpoints), and `openid_credential_issuer` (credential-specific metadata including credential endpoint and supported types). Fails if any section is absent, if the credential configuration under test declares no `format` or one IT-Wallet does not allow (`dc+sd-jwt` or `mso_mdoc`; `vc+sd-jwt` only in 1.0; credential-issuer-metadata.rst), or if `notification_endpoint` is not an HTTPS URL; with V1_4 also when it is missing (credential-issuer-metadata.rst: "notification_endpoint REQUIRED"). Reported as `NOT_CONFIGURED` when the environment variable `CI` is `true`.
 
 - **CI_009**: Inspects the `metadata` object inside the Entity Configuration and verifies that the `openid_credential_verifier` key is present. This sub-object is required when the Credential Issuer acts as a verifier during user authentication (i.e., when it requests a PID presentation from the Wallet Instance via OpenID4VP). Fails if the key is absent.
 
@@ -28,7 +28,7 @@ The issuance flow validates credential issuance conformance according to [Creden
 
 #### Credential Offer Tests
 
-- **CI_010**: Verifies that the `credential_offer_uri` (or the embedded `credential_offer`) has a valid structure. It checks that the URI starts with a recognized scheme (`openid-credential-offer://`, `haip-vci://`, or `https://`) and that the JSON offer can be successfully retrieved and parsed.
+- **CI_010**: Verifies that the `credential_offer_uri` (or the embedded `credential_offer`) has a valid structure. It checks that the URI starts with a recognized scheme (`openid-credential-offer://`, `haip-vci://`, or `https://`) and that the JSON offer can be successfully retrieved and parsed. CI_010, CI_012 and CI_013 need `issuance.credential_offer_uri`; without it they are `NOT_CONFIGURED` (the Issuer metadata does not say whether the Issuer offers credentials), or `NOT_APPLICABLE` when the operator sets `issuance.credential_offer = unsupported` to state that the Issuer issues no Credential Offer (the report shows the statement).
 
 - **CI_012**: Resolves the Credential Offer and verifies the presence of mandatory top-level parameters: `credential_issuer`, `credential_configuration_ids` (as a non-empty array), and `grants`. These parameters are essential for the wallet to initiate the issuance process.
 
@@ -106,7 +106,7 @@ These are positive checks run against the response of a successful PAR request.
 
 - **CI_044b**: Reads the `expires_in` field from the PAR response and asserts that it is a positive number. This value tells the wallet how many seconds the `request_uri` remains valid before it must start a new PAR.
 
-- **CI_045**: Sends an invalid PAR request (e.g., signed with the wrong key) and verifies that the issuer returns an appropriate HTTP 4xx status code (e.g., 400 or 401). This ensures the issuer provides standard OAuth 2.0 error signaling at the HTTP layer.
+- **CI_045**: Sends an invalid PAR request (e.g., signed with the wrong key) and verifies that the issuer returns an appropriate HTTP 4xx status code (e.g., 400 or 401). This ensures the issuer provides standard OAuth 2.0 error signaling at the HTTP layer. Reported as `NOT_CONFIGURED` when the environment variable `CI` is `true`.
 
 - **CI_029**: Verifies that the Credential Issuer successfully resolves the Wallet Instance's trust chain and accepts a PAR request from a trusted wallet. The test checks that the PAR step returned a defined response with no error. It also decodes the wallet attestation JWT header: if a `trust_chain` array is embedded directly, the issuer resolved trust from there; otherwise, trust is resolved through the federation API endpoints (`.well-known/openid-federation`). Either path is accepted; what matters is that the issuer validated the attestation end-to-end and returned a successful PAR response.
 
@@ -170,7 +170,7 @@ These are negative tests that verify the token endpoint enforces all required va
 
 #### Credential Request Tests
 
-- **CI_014**: Verifies that the issued credential (SD-JWT VC or mdoc) is properly compiled and contains the expected claims. It uses a DCQL query to validate that the credential satisfies the requirements defined in the issuer's metadata for the requested credential type.
+- **CI_014**: Verifies that the issued credential (SD-JWT VC or mdoc) is properly compiled and contains the expected claims. It uses a DCQL query to validate that the credential satisfies the requirements defined in the issuer's metadata for the requested credential type. Not applicable to the PID and the IT-Wallet ID, recognized by the `vct` or mdoc `doctype` the credential configuration declares and the one the issuer issued (as for CI_009, and the PID-only CI_051, CI_117 and CI_136), not by its id. These tests fail when the issued type differs from the declared one, or when a configuration has the PID scope or claims but no PID type. Not reached when the Issuer answers with a `transaction_id`.
 
 - **CI_071**: Sends a credential request whose JWT proof, built and signed by the credential key exactly as in the default step, is missing the `nonce` claim. Verifies that the issuer detects the missing mandatory claim and rejects the request, rather than proceeding with an unauthenticated proof.
 
@@ -224,7 +224,7 @@ These are negative tests that verify the token endpoint enforces all required va
 
 - **CI_082j**: Sends a credential request with a DPoP proof whose `iat` is set 5 minutes in the past, placing it outside the server's freshness window. Verifies that the issuer enforces the DPoP proof freshness requirement and rejects stale proofs (RFC 9449 §4.3 check 11).
 
-- **CI_083**: Sends a credential request where the DPoP proof is signed by a different key than the one bound to the access token (the `cnf.jkt` in the token does not match the DPoP proof's `jwk` thumbprint). Verifies that the issuer checks the DPoP key consistency between the access token binding and the current DPoP proof.
+- **CI_083**: Sends a credential request where the DPoP proof is signed by a different key than the one bound to the access token (the `cnf.jkt` in the token does not match the DPoP proof's `jwk` thumbprint). Verifies that the issuer checks the DPoP key consistency between the access token binding and the current DPoP proof, refusing with HTTP 400 `invalid_dpop_proof` (the Credential Endpoint error table of credential-issuance-endpoint.rst) or HTTP 401 (RFC 9449, with `invalid_dpop_proof` or `invalid_token`). The 1.4.7 test plan describes CI_083 as the validation of the key proof (OpenID4VCI Appendix F.4); this test checks the DPoP binding, and CI_083a / CI_083b the key proof audience. CI_085 accepts the same answers for a request with an empty DPoP proof.
 
 #### SD-JWT VC Data Model Tests
 
@@ -258,11 +258,11 @@ These tests verify the structural and cryptographic properties of issued SD-JWT 
 
 - **CI_133**: Reads the `status.status_list` object from each SD-JWT VC payload and asserts that it contains `idx` (a finite integer) and `uri` (a non-empty string). This is a V1.3-only check; the test is skipped when the wallet is configured for spec version V1.0, which uses `status.status_assertion` instead.
 
-- **CI_134**: Fetches the type metadata document at `/.well-known/type-metadata?vct=<vct>` for each issued SD-JWT credential. If the endpoint returns 404 the test is not applicable: IT-Wallet 1.4.7 credential-data-model.rst says SD-JWT VC credentials "MAY be provided along with a Type Metadata Document". A 400 skips it as not reached. If reachable, verifies HTTP 200 and that the `vct` field in the response matches the credential's `vct`. Similar to CI_121 but with an explicit skip path for implementations that do not expose the endpoint.
+- **CI_134**: Fetches the type metadata document at `/.well-known/type-metadata?vct=<vct>` for each issued SD-JWT credential. If the endpoint returns 404 the test is not applicable: IT-Wallet 1.4.7 credential-data-model.rst says SD-JWT VC credentials "MAY be provided along with a Type Metadata Document". Any other error status fails. If reachable, verifies HTTP 200 and that the `vct` field in the response matches the credential's `vct`. Similar to CI_121 but with an explicit skip path for implementations that do not expose the endpoint.
 
-- **CI_134a**: For each SD-JWT credential, uppercases the `vct` value and queries the type metadata endpoint with the modified URI. Verifies that the endpoint either returns a non-200 status (rejecting the unknown type) or returns a document whose `vct` differs from the original. This confirms the endpoint performs case-sensitive matching of `vct` URIs, as required by the SD-JWT VC specification. Skipped when the `vct` is already all-uppercase or when the endpoint is unreachable.
+- **CI_134a**: For each SD-JWT credential, uppercases the `vct` value and queries the type metadata endpoint with the modified URI. Verifies that the endpoint either returns a non-200 status (rejecting the unknown type) or returns a document whose `vct` differs from the original. This confirms the endpoint performs case-sensitive matching of `vct` URIs, as required by the SD-JWT VC specification. Not applicable when the `vct` is already all-uppercase or when the endpoint answers 404 for the original `vct` (the Issuer provides no Type Metadata, so a 404 for the uppercased one proves nothing); not reached when the endpoint is unreachable.
 
-- **CI_135**: Fetches the type metadata document and validates its structure against the SD-JWT-VC §6.2 schema using Zod. Asserts that `vct` is present (required), and that all optional fields — `name`, `description`, `display`, `claims`, `schema`, `schema_uri` — have the correct types when present. Not applicable when the endpoint returns 404 (Type Metadata is optional), not reached for any other non-200 status.
+- **CI_135**: Fetches the type metadata document and validates its structure against the SD-JWT-VC §6.2 schema using Zod. Asserts that `vct` is present (required), and that all optional fields — `name`, `description`, `display`, `claims`, `schema`, `schema_uri` — have the correct types when present. Not applicable when the endpoint returns 404 (Type Metadata is optional); any other non-200 status fails.
 
 #### Status List Tests
 
@@ -304,68 +304,102 @@ These tests verify the structural and cryptographic properties of issued SD-JWT 
 
 ### Presentation Flow Tests
 
-The presentation flow validates credential presentation conformance according to [Credential Verifier Test Matrix](https://italia.github.io/eid-wallet-it-docs/versione-corrente/en/test-plans-presentation.html).
+The presentation flow validates credential presentation conformance according to the [Remote Credential Verifier Test Matrix](https://italia.github.io/eid-wallet-it-docs/releases/1.4.7/en/test-plans-remote-presentation.html). The list below is the test titles of the three presentation spec files, in file order. A presentation run tests one flow (`presentation.flow_type`); RPR-84 needs both, so combine a same-device and a cross-device run with `wct report create <id> <format> --with <id>`.
 
-#### QR Code and Authorization Request Tests
+#### Happy Flow (`happy.presentation.spec.ts`)
 
-- **RPR003**: After a complete presentation flow, checks that the `client_id` in the QR code URL matches the `sub` claim of the Relying Party's Entity Configuration, and that the `request_uri` in the QR code is a valid HTTPS URL. Confirms the QR code is anchored to the RP's federated identity rather than an arbitrary URL.
+- **RPR-01**: Relying Party issues a correct URL using the base url provided within its metadata. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`. Reads the Relying Party's federation metadata: `NOT_REACHED` for an `x509_hash` `client_id` unless `presentation.verifier` is set.
+- **RPR-02**: Relying Party issues QR Code successfully.
+- **RPR-03**: Relying Party issues the QR-Code containing an URL using the base url provided within its metadata. Reads the Relying Party's federation metadata: `NOT_REACHED` for an `x509_hash` `client_id` unless `presentation.verifier` is set.
+- **RPR-05**: Verify QR Code error correction level.
+- **RPR-77**: QR Code Generation | QR Code uses the required Q error correction level.
+- **RPR-07**: Relying Party accepts Wallet Instance metadata via POST and replies with an updated Request Object.
+- **RPR-86**: Privacy Protection | Relying Party validates Wallet Instance metadata without User information.
+- **RPR-87**: Request URI POST Method | Wallet Instance metadata is sent as form-encoded POST.
+- **RPR-88**: Algorithm Validation | Request Object JWT alg is supported and not none or MAC.
+- **RPR-08**: Relying Party issues the Request Object via HTTP GET response.
+- **RPR-09**: Relying Party accepts defaults to GET method. Reads the Relying Party's federation metadata: `NOT_REACHED` for an `x509_hash` `client_id` unless `presentation.verifier` is set.
+- **RPR-10**: Authorization request parameters match OpenID Credential Verifier metadata. Needs `trust_anchor.verify = true`, otherwise `NOT_CONFIGURED`.
+- **RPR-12**: Relying Party receives and validates response with state and nonce values.
+- **RPR-13**: Authorization Response is encrypted for one of the Relying Party public keys. Reads the Relying Party's federation metadata: `NOT_REACHED` for an `x509_hash` `client_id` unless `presentation.verifier` is set.
+- **RPR-19**: User is redirected correctly, the endpoint works. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-23**: Relying Party supports all credential formats declared in vp_formats_supported metadata. Reads the Relying Party's federation metadata: `NOT_REACHED` for an `x509_hash` `client_id` unless `presentation.verifier` is set.
+- **RPR-28**: response_code has sufficient entropy with at least 32 URL-safe characters. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-62**: User Consent | Wallet returns optional claims requested by the Relying Party.
+- **RPR-78**: Wallet Attestation request correctly uses standard DCQL query.
+- **RPR-79**: claims parameter is not included in DCQL query for Wallet Attestation.
+- **RPR-80**: vct_values parameter is correctly required in DCQL query.
+- **RPR-81**: Wallet Nonce | Relying Party checks wallet_nonce when present.
+- **RPR-82**: Response Types | response_types_supported is set to vp_token when present. Reads the Relying Party's federation metadata: `NOT_REACHED` for an `x509_hash` `client_id` unless `presentation.verifier` is set.
+- **RPR-83**: Relying Party correctly provides and handles redirect_uri. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-84a**: Flow Support | Relying Party supports the Same Device Flow. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-84b**: Flow Support | Relying Party supports the Cross Device Flow. Cross Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `same-device`.
+- **RPR-85**: Endpoint Security | request_uri is attested in verifier metadata request_uris. Reads the Relying Party's federation metadata: `NOT_REACHED` for an `x509_hash` `client_id` unless `presentation.verifier` is set.
+- **RPR-89**: JWT typ parameter is correctly set to oauth-authz-req+jwt.
+- **RPR-90**: response_mode parameter is correctly set to direct_post.jwt.
+- **RPR-91**: response_type parameter is correctly set to vp_token.
+- **RPR-92**: Relying Party sends Authorization Response to correct response_uri endpoint.
+- **RPR-93**: nonce parameter has sufficient entropy with at least 32 characters.
+- **RPR-101**: Presentation Array | vp_token contains the requested signed presentations.
+- **RPR-102**: SD-JWT VP contains a KB-JWT proof.
+- **RPR-104**: KB-JWT protected header contains required typ and alg.
+- **RPR-105**: KB-JWT payload contains required iat, aud, nonce, and sd_hash.
+- **RPR-106**: KB-JWT aud claim equals the Relying Party unique entity identifier.
+- **RPR-107**: KB-JWT nonce claim equals the Request Object nonce.
+- **RPR-110**: Response Processing | Response URI returns HTTP 200 on successful processing.
+- **RPR-95**: Response URI Security | response_uri is attested in verifier metadata response_uris. Reads the Relying Party's federation metadata: `NOT_REACHED` for an `x509_hash` `client_id` unless `presentation.verifier` is set.
+- **RPR-112**: Response Code Inclusion | Relying Party includes response code in redirect_uri. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-94**: JWT exp parameter is correctly set and not expired.
 
-- **RPR004**: Reads the `client_id` from the parsed QR code and asserts it matches the pattern `https://…`. Verifies that the RP uses an HTTPS URL as its `client_id`, as required for federation-based trust (the `client_id` serves as the RP's entity identifier).
+#### Authorization Request (`authorization-request.presentation.spec.ts`)
 
-- **RPR009**: Checks `request_object_endpoint_methods` in the RP's `openid_credential_verifier` metadata. If the field is present, verifies that `"GET"` is included as a supported method. If the field is absent, the default (GET) applies. Also verifies that the authorization request step succeeded, confirming the wallet fetched the Request Object via GET.
+- **RPR-25**: Malformed claims in presentation payload | RP rejects a response whose decrypted payload contains malformed claims.
+- **RPR-26**: Malformed claims in presented credentials | RP rejects a response whose credential claims are malformed.
+- **RPR-36**: Verify handling of large response payloads.
+- **RPR-37**: Response encryption failures | RP rejects a response encrypted with a wrong key.
+- **RPR-38**: Invalid signatures | RP rejects a response with tampered JARM integrity.
+- **RPR-39**: Invalid nonce values | RP rejects a response containing a nonce mismatch.
+- **RPR-49**: Unsupported content types | RP rejects a response posted with an unsupported Content-Type.
+- **RPR-52**: Response decryption failures | RP rejects malformed JWE content.
+- **RPR-53**: SD-JWT integrity verification failure | RP rejects a response containing a tampered KB-JWT signature.
+- **RPR-103**: KB-JWT signature validation using public key | RP rejects a response whose KB-JWT is validly signed by the wrong key.
+- **RPR-54**: Relying Party Response | RP returns an error response for response validation failures.
+- **RPR-55**: Relying Party Response | RP returns an error response for response processing errors.
+- **RPR-60**: Invalid HTTP methods | RP rejects GET request to response_uri.
+- **RPR-63**: Response signature failures | RP rejects a response whose JARM ciphertext has been corrupted.
+- **RPR-65**: Invalid JWT signatures | RP rejects a response whose JWT integrity is deliberately broken.
+- **RPR-66**: Invalid JWT claims | RP rejects a response with invalid claim sets inside the encrypted payload.
+- **RPR-67**: Relying Party Response | RP returns an error response for response parsing errors.
+- **RPR-68**: Relying Party Response | RP returns an error response for timed-out authorization responses.
 
-- **RPR012**: Reads `state` and `nonce` from the parsed Request Object JWT and verifies that both are defined, non-empty strings matching the pattern `[a-zA-Z0-9_-]+` (URL-safe characters). These parameters are mandatory to bind the authorization session and protect against replay and cross-site request forgery.
+#### Response and Redirect URI (`redirect-uri.presentation.spec.ts`)
 
-- **RPR013**: Reads the `alg` field from the authorization Request Object JWT header and asserts it is one of the recognized asymmetric signing algorithms: `ES256`, `ES384`, `ES512`, `PS256`, `PS384`, or `PS512`. Verifies the RP signs its requests with a standards-compliant algorithm.
-
-- **RPR014**: Reads the `kid` field from the authorization Request Object JWT header and asserts it is a defined, non-empty string. The `kid` allows the wallet to locate the correct verification key in the RP's JWKS.
-
-- **RPR015**: Reads the authorization Request Object JWT header and verifies that at least one of two trust signals is present: `trust_chain` (a non-empty array of JWTs representing the OpenID Federation trust chain) or `x5c` (a non-empty certificate chain array). Confirms the RP embeds its trust credential in the Request Object for the wallet to validate.
-
-- **RPR019**: Verifies that the redirect URI step succeeded and returned a `redirectUri` that is a valid HTTPS URL, and that `responseCode` is defined in the response. Confirms that after the wallet submitted the VP token, the RP responded with a valid redirect containing a `response_code`. Runs only when `presentation.flow_type` is `same-device`: the Relying Party MUST return a `redirect_uri` only in the Same Device Flow, so this test is skipped in a Cross Device session.
-
-#### JARM Response Tests
-
-- **RPR016**: Reads the `responseJwe` field from the authorization response's JARM object and verifies it is a valid compact JWE serialization — exactly five dot-separated parts, each a non-empty base64url-encoded segment. Confirms the RP encrypts the authorization response using the JARM (JWT Secured Authorization Response Mode) standard.
-
-- **RPR017**: Reads the `encryptionJwk` from the JARM object and verifies it is a valid EC public key with the required parameters: `kty: "EC"`, `crv` (curve name), `x` (x coordinate), and `y` (y coordinate). Confirms the RP selected an EC key for JARM encryption.
-
-#### DCQL Query Tests
-
-- **RPR078**: Reads the `dcql_query` field from the Request Object JWT payload and verifies that it is a non-null object containing a `credentials` array with at least one element. Confirms the RP uses the DCQL (Digital Credential Query Language) format, as required by the specification.
-
-- **RPR079**: Iterates over all credential entries in `dcql_query.credentials`. For each entry identified as a Wallet Attestation (i.e., `meta.vct_values` contains `"urn:eu.europa.ec.eudi:wallet_attestation:1"`), asserts that the `claims` field is **absent**. The Wallet Attestation is requested for its presence only, not for specific attributes; including a `claims` filter would be a protocol violation.
-
-- **RPR080**: Iterates over all credential entries in `dcql_query.credentials` that have a `meta` object. Verifies that each such entry includes a `meta.vct_values` field that is a non-empty array of strings. The `vct_values` field specifies the allowed credential types and is mandatory for type-constrained requests.
-
-- **RPR081**: Iterates over all credential entries in `dcql_query.credentials` and asserts that each entry has a non-empty `id` field of type string. The `id` is used to correlate the credential query with the credential in the authorization response's `vp_token`.
-
-#### Metadata and Configuration Tests
-
-- **RPR083**: Verifies two things end-to-end: (1) the `response_uri` in the Request Object JWT is a valid HTTPS URL, and (2) the redirect URI step, which POSTs the VP token to that `response_uri`, succeeded and returned a valid redirect URL. Confirms that the RP correctly exposes and handles the `response_uri` endpoint. Runs only when `presentation.flow_type` is `same-device`: the Relying Party MUST return a `redirect_uri` only in the Same Device Flow, so this test is skipped in a Cross Device session. The `response_uri` half of the requirement is covered in both flows by RPR092.
-
-- **RPR095**: Verifies that the FetchMetadata step completed successfully and that the HTTP response status was 200. Confirms that the RP's `.well-known/openid-federation` endpoint is reachable and returns a well-formed response.
-
-- **RPR096**: Reads the `iss` and `sub` claims from the RP's Entity Configuration and asserts that both are defined strings and that they are equal to each other. In a self-signed Entity Configuration (the entity's own statement), `iss` and `sub` must be identical — both equal to the entity's identifier URL.
-
-#### JWT and Parameter Validation Tests
-
-- **RPR085**: Reads the `state` parameter from the Request Object JWT and the `state` value from the authorization response payload. Asserts they are equal. Verifies that the RP (or the wallet, acting as relay) echoes back the same `state` value in the response, which is required for session binding.
-
-- **RPR086**: Reads the authorization response payload sent by the wallet to the RP's `response_uri` and asserts that the `vp_token` field is defined and non-null. Confirms the wallet included the Verifiable Presentation token in its response.
-
-- **RPR087**: Reads the `vp_token` from the authorization response payload and asserts it is either a non-empty string or an object with at least one key. Confirms the VP token has a valid, non-trivial format — the type depends on the credential format (SD-JWT VC yields a string, mdoc may yield an object).
-
-- **RPR089**: Reads the `typ` header from the authorization Request Object JWT and asserts it equals `"oauth-authz-req+jwt"`. This is the JWT type mandated by RFC 9101 (JAR) and the OpenID4VP profile for authorization request JWTs.
-
-- **RPR090**: Reads `response_mode` from the Request Object JWT payload and asserts it equals `"direct_post.jwt"`. This mode requires the wallet to POST the VP token, encrypted as a JARM JWT, directly to the `response_uri` endpoint.
-
-- **RPR091**: Reads `response_type` from the Request Object JWT payload and asserts it equals `"vp_token"`. This is the only response type permitted in the OpenID4VP cross-device flow used by the IT Wallet ecosystem.
-
-- **RPR092**: Reads `response_uri` from the Request Object JWT and verifies it is a valid HTTPS URL. Then confirms the redirect URI step (which submits the VP token to that endpoint) succeeded. Together these verify the end-to-end routing of the authorization response to the correct RP endpoint.
-
-- **RPR093**: Reads the `nonce` from the Request Object JWT and asserts that its length is at least 32 characters. A nonce shorter than 32 characters may not provide sufficient entropy against guessing; a longer value ensures cryptographic unpredictability.
-
-- **RPR094**: Reads the `exp` claim from the Request Object JWT, computes the current Unix timestamp, and asserts `exp > current_time`. Confirms the Request Object was issued with a future expiration and has not already expired by the time the wallet processes it.
-
-- **RPR097**: Reads the `requestUriMethod` field from the parsed QR code. If present, asserts it is either `"get"` or `"post"`. If absent, the default (GET) is used and the test passes. Verifies the RP specifies only valid HTTP methods for fetching the Request Object.
+- **RPR-14**: Error response is sent.
+- **RPR-17**: Fake HTTP Cookie | RP rejects a valid response submitted with a forged session cookie.
+- **RPR-20**: Invalid redirect_uri handling | RP rejects when wallet follows a redirect to an invalid target.
+- **RPR-29**: Invalid response codes | RP gracefully handles invalid response_code in redirect. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-30**: Verify handling of unauthorized access. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-31**: Test handling of invalid session IDs. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-32**: Verify handling of expired sessions. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-33**: Test handling of server errors. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-34**: Verify handling of slow network conditions. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-40**: Relying Party Response | RP rejects malformed authorization responses.
+- **RPR-42**: Status Endpoint | RP returns an error response for timed-out sessions. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-43**: Status Endpoint | RP rejects invalid status codes. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-44**: Redirect URI | RP rejects invalid user sessions. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-45**: Redirect URI | RP handles unavailable services with an error response. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-56**: Protected Resource Endpoint | RP denies unauthorized session access. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-57**: Redirect URI | RP returns an error response for invalid redirect parameters. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-58**: Redirect URI | RP returns an error response for redirect failures. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-59**: Same Device Flow | RP handles wallet cancellation with access_denied. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-41**: Missing response parameters | RP rejects a response_uri POST that omits the 'response' parameter.
+- **RPR-64**: Response format errors | RP rejects a malformed form payload to response_uri.
+- **RPR-69**: Status Endpoint | RP returns an error response for expired sessions. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-70**: Status Endpoint | RP returns an error response for session renewal errors. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-71**: Redirect URI | RP returns an error response for redirect loop errors. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-72**: Redirect URI | RP returns an error response for redirect security errors. Same Device Flow only: `NOT_CONFIGURED` when `presentation.flow_type` is `cross-device`.
+- **RPR-98**: Error response content type | RP returns application/json for error responses on response_uri.
+- **RPR-99**: Error response parameters | RP includes error and error_description in error responses.
+- **RPR-108**: Authorization Error Response handling | RP correctly handles explicit authorization error from wallet.
+- **RPR-109**: Authorization Error Response encoding | RP parses authorization errors over application/x-www-form-urlencoded.
+- **RPR-114**: Validation error response on response_uri | RP returns correct error structure upon wallet submission failure.
