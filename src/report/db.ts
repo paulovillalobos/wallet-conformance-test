@@ -70,6 +70,7 @@ function initSchema(db: DatabaseSync): void {
   addMissingSessionColumns(db, {
     credential_configuration_ids: "TEXT",
     declarations: "TEXT",
+    offered_configuration_ids: "TEXT",
     organization_name: "TEXT",
     selection: "TEXT",
   });

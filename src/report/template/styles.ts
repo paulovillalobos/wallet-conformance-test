@@ -278,6 +278,8 @@ export const REPORT_CSS = `
   .executive-copy + .executive-copy { margin-top: 3px; }
   .critical-box { margin-top: 14px; padding: 14px 12px 18px; border: 1px solid var(--red-line); border-radius: 7px; background: var(--red-soft); }
   .critical-title { margin: 0 0 9px; color: #e00008; font-size: 12px; line-height: 1.35; font-weight: 800; }
+  .coverage-box { margin-top: 14px; padding: 14px 12px 18px; border: 1px solid var(--amber-exec-border); border-radius: 7px; background: var(--amber-exec-bg); }
+  .coverage-title { margin: 0 0 9px; color: var(--amber-exec); font-size: 12px; line-height: 1.35; font-weight: 800; }
   .critical-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
   .critical-list li { min-height: 34px; padding: 8px 18px; background: #ffffff; color: #e00008; font-size: 12px; line-height: 1.35; font-weight: 800; }
 

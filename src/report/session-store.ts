@@ -31,6 +31,7 @@ interface SessionRow {
   declarations: null | string;
   entity_name: null | string;
   id: string;
+  offered_configuration_ids: null | string;
   organization_name: null | string;
   phase: Phase;
   selection: null | string;
@@ -174,7 +175,7 @@ export function getSession(
   const sessionRow = db
     .prepare(
       `
-        SELECT id, started_at, closed_at, credential_configuration_ids, declarations, entity_name, organization_name, phase, selection, status
+        SELECT id, started_at, closed_at, credential_configuration_ids, declarations, entity_name, offered_configuration_ids, organization_name, phase, selection, status
         FROM sessions
         WHERE id = ?
       `,
@@ -217,6 +218,8 @@ export function getSession(
     declarations: sessionRow.declarations?.split("; ") ?? undefined,
     entityName: sessionRow.entity_name ?? "-",
     id: sessionRow.id,
+    offeredConfigurationIds:
+      sessionRow.offered_configuration_ids?.split(", ") ?? undefined,
     organizationName: sessionRow.organization_name ?? undefined,
     phase: sessionRow.phase,
     selection: sessionRow.selection ?? undefined,
@@ -292,4 +295,14 @@ export function updateSessionEntityName(
       WHERE id = ?
     `,
   ).run(entityName, sessionId);
+}
+
+export function updateSessionOfferedConfigurations(
+  db: DatabaseSync,
+  sessionId: string,
+  ids: readonly string[],
+): void {
+  db.prepare(
+    "UPDATE sessions SET offered_configuration_ids = ? WHERE id = ?",
+  ).run(ids.join(", "), sessionId);
 }

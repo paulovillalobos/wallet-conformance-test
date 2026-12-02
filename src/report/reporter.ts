@@ -24,6 +24,7 @@ import {
   appendCheck,
   closeSession,
   createSession,
+  getSession,
   getSessionObservations,
   updateCheckResult,
 } from "@/report/session-store";
@@ -280,12 +281,27 @@ export class ConformanceReporter implements Reporter {
         ? `file di test predefiniti non eseguiti (--tests, un filtro sui file o tests_dir): ${this.modulesNotRun.join(", ")}`
         : undefined,
       ...this.describeConfigurationOverrides(),
+      this.describeUnverifiedConfigurations(),
       reason === "interrupted"
         ? "esecuzione interrotta prima della fine"
         : undefined,
     ].filter((part): part is string => part !== undefined);
 
     return parts.length > 0 ? parts.join("; ") : undefined;
+  }
+
+  /** Credential configurations the Issuer offers and the run did not test. */
+  private describeUnverifiedConfigurations(): string | undefined {
+    if (!this.db || !this.sessionId) return undefined;
+    const session = getSession(this.db, this.sessionId);
+    const tested = new Set(session?.credentialConfigurationIds ?? []);
+    const unverified = (session?.offeredConfigurationIds ?? []).filter(
+      (id) => !tested.has(id),
+    );
+    if (unverified.length === 0) return undefined;
+    return unverified.length === 1
+      ? `1 configurazione non verificata (offerta dal Credential Issuer e assente da issuance.credential_types): ${unverified.join(", ")}`
+      : `${unverified.length} configurazioni non verificate (offerte dal Credential Issuer e assenti da issuance.credential_types): ${unverified.join(", ")}`;
   }
 
   private extractFailureMessage(testCase: ReporterTestCase): string {

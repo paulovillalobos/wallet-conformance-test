@@ -1,3 +1,4 @@
+import type { TestPlanCoverage } from "@/report/test-plan-coverage";
 import type { ConformanceCheck, ConformanceSession } from "@/report/types";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -13,6 +14,7 @@ export interface ReportData {
   checks: ConformanceCheck[];
   compliancePct: number | undefined;
   complianceTier: ComplianceTier;
+  coverageNotes: string[];
   credentialConfigurationIds: string[];
   criticalChecks: ConformanceCheck[];
   declarations: string[];
@@ -34,6 +36,8 @@ export interface ReportData {
   solutionName: string;
   specVersion: string;
   statusLabel: string;
+  subCaseNotes: string[];
+  testPlanCoverage: TestPlanCoverage;
   totalChecks: number;
   versionPill: string;
 }

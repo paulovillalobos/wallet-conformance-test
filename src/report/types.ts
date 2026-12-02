@@ -22,6 +22,8 @@ export interface ConformanceSession {
   declarations?: string[];
   entityName: string;
   id: string;
+  // Issuance: the configurations the Issuer metadata offers.
+  offeredConfigurationIds?: string[];
   // report.entity_name ("Ente" in the report).
   organizationName?: string;
   phase: Phase;

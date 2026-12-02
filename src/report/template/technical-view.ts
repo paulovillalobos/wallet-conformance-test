@@ -2,10 +2,13 @@ import type { ReportData } from "@/report/template/types";
 
 import {
   renderComplianceBanner,
+  renderCoverageNotes,
   renderDetailsGrid,
   renderFooter,
   renderHeader,
   renderPrintTabBar,
+  renderSubCaseNotes,
+  renderTestPlanCoverage,
 } from "@/report/template/shared";
 
 // ─── Technical view ───────────────────────────────────────────────────────────
@@ -18,6 +21,7 @@ export function renderTechnicalView(
     checkCards,
     compliancePct,
     complianceTier,
+    coverageNotes,
     credentialConfigurationIds,
     declarations,
     entityName,
@@ -35,6 +39,8 @@ export function renderTechnicalView(
     solutionName,
     specVersion,
     statusLabel,
+    subCaseNotes,
+    testPlanCoverage,
     versionPill,
   } = data;
 
@@ -51,6 +57,9 @@ export function renderTechnicalView(
 
       ${renderDetailsGrid({ credentialConfigurationIds, declarations, entityName, executedAt, profile, solutionName, specVersion })}
 
+      ${renderCoverageNotes(coverageNotes)}
+      ${renderSubCaseNotes(subCaseNotes)}
+      ${renderTestPlanCoverage(testPlanCoverage)}
 
       <section aria-labelledby="checks-title">
         <h2 id="checks-title" class="section-title checks-title">Dettaglio dei controlli di conformità</h2>

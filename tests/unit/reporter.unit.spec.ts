@@ -17,6 +17,7 @@ import {
   getLatestOpenSessionId,
   getLatestSessionId,
   getSession,
+  updateSessionOfferedConfigurations,
 } from "@/report/session-store";
 
 const state = vi.hoisted(() => ({
@@ -407,6 +408,29 @@ describe("ConformanceReporter: partial selection of tests", () => {
 
     expect(session?.selection).toBeUndefined();
     expect(session?.status).toBe("PASSED");
+  });
+
+  it("marks an issuance run that left offered credential configurations out as partial", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const reporter = new ConformanceReporter("issuance");
+    await reporter.onTestRunStart();
+    const db = state.db as DatabaseSync;
+    const sessionId = getLatestOpenSessionId(db, "issuance") as string;
+    updateSessionOfferedConfigurations(db, sessionId, [
+      "dc_sd_jwt_mDL",
+      "mso_mdoc_mDL",
+      "dc_sd_jwt_EuropeanDisabilityCard",
+    ]);
+    reporter.onTestCaseResult(
+      testCase({ name: "CI_001: ok", result: { state: "passed" } }),
+    );
+    reporter.onTestRunEnd([], [], "passed");
+    const session = getSession(db, sessionId);
+
+    expect(session?.selection).toBe(
+      "2 configurazioni non verificate (offerte dal Credential Issuer e assenti da issuance.credential_types): mso_mdoc_mDL, dc_sd_jwt_EuropeanDisabilityCard",
+    );
+    expect(session?.status).toBe("INCOMPLETE");
   });
 });
 

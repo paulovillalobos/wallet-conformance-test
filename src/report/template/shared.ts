@@ -1,4 +1,5 @@
 import type { ComplianceTier } from "@/report/template/types";
+import type { TestPlanCoverage } from "@/report/test-plan-coverage";
 import type { ConformanceCheck, ConformanceSession } from "@/report/types";
 
 import {
@@ -269,6 +270,19 @@ export function renderComplianceBanner({
     </section>`;
 }
 
+// ─── Coverage notes ───────────────────────────────────────────────────────────
+
+export function renderCoverageNotes(notes: string[]): string {
+  if (notes.length === 0) return "";
+
+  return `<aside class="coverage-box" aria-labelledby="coverage-title">
+          <h3 id="coverage-title" class="coverage-title">Requisiti non valutati in questa esecuzione:</h3>
+          <ul class="critical-list">
+            ${notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("\n            ")}
+          </ul>
+        </aside>`;
+}
+
 // ─── Details grid ─────────────────────────────────────────────────────────────
 
 export function renderDetailsGrid(data: DetailsGridData): string {
@@ -445,4 +459,31 @@ export function renderPrintTabBar(
       ${execBtn}
       ${techBtn}
     </nav>`;
+}
+
+// ─── Sub-case notes ───────────────────────────────────────────────────────────
+
+export function renderSubCaseNotes(notes: string[]): string {
+  if (notes.length === 0) return "";
+
+  return `<aside class="coverage-box" aria-labelledby="subcase-title">
+          <h3 id="subcase-title" class="coverage-title">Identificativi dei controlli:</h3>
+          <ul class="critical-list">
+            ${notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("\n            ")}
+          </ul>
+        </aside>`;
+}
+
+// ─── Test plan coverage ───────────────────────────────────────────────────────
+
+export function renderTestPlanCoverage(coverage: TestPlanCoverage): string {
+  const notInPlan =
+    coverage.notInPlan.length > 0
+      ? `<p class="executive-copy">Controlli dello strumento assenti dal piano di test ${escapeHtml(coverage.version)} (o annullati nel piano): ${coverage.notInPlan.map(escapeHtml).join(", ")}.</p>`
+      : "";
+  return `<aside class="coverage-box" aria-labelledby="test-plan-title">
+          <h3 id="test-plan-title" class="coverage-title">Copertura del piano di test IT-Wallet ${escapeHtml(coverage.version)}:</h3>
+          <p class="executive-copy">Lo strumento implementa ${coverage.implemented.length} dei ${coverage.total} controlli del piano di test. I controlli del piano che non implementa non incidono sullo stato complessivo e sono elencati a titolo informativo: ${coverage.missing.map(escapeHtml).join(", ")}.</p>
+          ${notInPlan}
+        </aside>`;
 }

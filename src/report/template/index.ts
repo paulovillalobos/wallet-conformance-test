@@ -7,13 +7,16 @@ import { renderExecutiveView } from "@/report/template/executive-view";
 import {
   formatDateTime,
   formatGeneratedAt,
+  resolveCoverageNotes,
   resolveErrorCauses,
   resolveProfile,
+  resolveSubCaseNotes,
   resolveVerdict,
 } from "@/report/template/helpers";
 import { renderCheckCard } from "@/report/template/shared";
 import { REPORT_CSS } from "@/report/template/styles";
 import { renderTechnicalView } from "@/report/template/technical-view";
+import { resolveTestPlanCoverage } from "@/report/test-plan-coverage";
 import { countResults } from "@/report/verdict";
 
 // ─── Public API ───────────────────────────────────────────────────────────────
@@ -48,6 +51,8 @@ function buildReportData(
       partialSelection: session.selection !== undefined,
     },
   );
+  // The tool implements part of the test plan: a complete verdict says how much.
+  const testPlanCoverage = resolveTestPlanCoverage(session.phase);
 
   return {
     checkCards: [...checks]
@@ -62,6 +67,7 @@ function buildReportData(
     checks,
     compliancePct,
     complianceTier,
+    coverageNotes: resolveCoverageNotes(session),
     credentialConfigurationIds: session.credentialConfigurationIds ?? [],
     criticalChecks: checks.filter(
       (c) => c.result === "FAIL" || c.result === "ERROR",
@@ -90,7 +96,12 @@ function buildReportData(
     // wallet this tool simulates.
     solutionName: session.entityName,
     specVersion: `Regole Tecniche ${config?.wallet.wallet_version.replace("_", ".")}`,
-    statusLabel,
+    statusLabel:
+      complianceTier === "passed"
+        ? `${statusLabel} (controlli implementati: ${testPlanCoverage.implemented.length} di ${testPlanCoverage.total} del piano di test ${testPlanCoverage.version})`
+        : statusLabel,
+    subCaseNotes: resolveSubCaseNotes(checks),
+    testPlanCoverage,
     totalChecks,
     versionPill: `v${readPackageVersion()}`,
   };

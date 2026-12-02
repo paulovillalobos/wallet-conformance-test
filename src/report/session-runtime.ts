@@ -6,6 +6,7 @@ import {
   addSessionObservation,
   getLatestOpenSessionId,
   updateSessionEntityName,
+  updateSessionOfferedConfigurations,
 } from "@/report/session-store";
 
 /**
@@ -73,6 +74,24 @@ export function recordSessionObservations(
     for (const name of observations) {
       addSessionObservation(db, sessionId, name);
     }
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Records the credential configurations the Issuer metadata offers, so that
+ * the report can name the ones the run did not verify.
+ */
+export function recordSessionOfferedConfigurations(
+  ids: readonly string[],
+): void {
+  if (ids.length === 0) return;
+  const db = openDb(resolveDbPath());
+
+  try {
+    const sessionId = getLatestOpenSessionId(db, "issuance");
+    if (sessionId) updateSessionOfferedConfigurations(db, sessionId, ids);
   } finally {
     db.close();
   }

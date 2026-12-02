@@ -3,10 +3,13 @@ import type { ReportData } from "@/report/template/types";
 import { escapeHtml } from "@/report/template/helpers";
 import {
   renderComplianceBanner,
+  renderCoverageNotes,
   renderDetailsGrid,
   renderFooter,
   renderHeader,
   renderPrintTabBar,
+  renderSubCaseNotes,
+  renderTestPlanCoverage,
 } from "@/report/template/shared";
 
 // ─── Executive view ───────────────────────────────────────────────────────────
@@ -18,6 +21,7 @@ export function renderExecutiveView(
   const {
     compliancePct,
     complianceTier,
+    coverageNotes,
     credentialConfigurationIds,
     criticalChecks,
     declarations,
@@ -38,6 +42,8 @@ export function renderExecutiveView(
     solutionName,
     specVersion,
     statusLabel,
+    subCaseNotes,
+    testPlanCoverage,
     totalChecks,
     versionPill,
   } = data;
@@ -107,6 +113,9 @@ export function renderExecutiveView(
         <p class="executive-copy">${narrative1}</p>
         <p class="executive-copy">${narrative2}</p>
         ${criticalBox}
+        ${renderCoverageNotes(coverageNotes)}
+        ${renderSubCaseNotes(subCaseNotes)}
+        ${renderTestPlanCoverage(testPlanCoverage)}
       </section>
 
       ${renderFooter({ generatedAt, reportId })}

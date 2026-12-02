@@ -1,9 +1,28 @@
-import { describe, expect, it } from "vitest";
+import type { DatabaseSync } from "node:sqlite";
 
+import { describe, expect, it, vi } from "vitest";
+
+import { openDb } from "@/report/db";
 import {
   issuanceObservations,
+  recordSessionOfferedConfigurations,
   resolveEntityNameFromEntityConfiguration,
 } from "@/report/session-runtime";
+import { createSession, getSession } from "@/report/session-store";
+
+const state = vi.hoisted(() => ({ db: undefined as DatabaseSync | undefined }));
+
+vi.mock("@/report/db", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/report/db")>();
+  return {
+    ...original,
+    openDb: () => {
+      state.db ??= original.openDb(":memory:");
+      state.db.close = () => undefined;
+      return state.db;
+    },
+  };
+});
 
 describe("resolveEntityNameFromEntityConfiguration", () => {
   it("prefers the credential issuer display name for issuance", () => {
@@ -61,5 +80,25 @@ describe("issuanceObservations", () => {
         tokenResponse: { access_token: "a" },
       }),
     ).toEqual([]);
+  });
+});
+
+describe("recordSessionOfferedConfigurations", () => {
+  it("records the configurations the Issuer offers with the open issuance run", () => {
+    const db = openDb(":memory:");
+    createSession(db, {
+      entityName: "-",
+      id: "i-1",
+      phase: "issuance",
+      startedAt: "2026-12-02T00:00:00.000Z",
+      status: "OPEN",
+    });
+
+    recordSessionOfferedConfigurations(["dc_sd_jwt_mDL", "mso_mdoc_mDL"]);
+
+    expect(getSession(db, "i-1")?.offeredConfigurationIds).toEqual([
+      "dc_sd_jwt_mDL",
+      "mso_mdoc_mDL",
+    ]);
   });
 });

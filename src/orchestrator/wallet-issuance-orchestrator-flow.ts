@@ -36,6 +36,7 @@ import {
 import {
   issuanceObservations,
   recordSessionObservations,
+  recordSessionOfferedConfigurations,
 } from "@/report/session-runtime";
 import {
   AuthorizeDefaultStep,
@@ -623,6 +624,7 @@ export class WalletIssuanceOrchestratorFlow {
 
     if (credentialConfigsSupported) {
       const supportedIds = Object.keys(credentialConfigsSupported);
+      recordSessionOfferedConfigurations(supportedIds);
       const requestedId = this.issuanceConfig.credentialConfigurationId;
 
       if (!supportedIds.includes(requestedId)) {

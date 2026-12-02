@@ -64,6 +64,47 @@ export function formatGeneratedAt(iso: string): string {
 // ─── Compliance resolvers ─────────────────────────────────────────────────────
 
 /**
+ * Requirements a run could only partly assess. RPR-84 (1.4.7 test plan: the
+ * Relying Party "supports both Same Device and Cross Device flows") is split
+ * into one leg per flow, and a presentation run drives one flow only. The leg
+ * of the other flow is NOT_CONFIGURED (the requirement applies to every
+ * Relying Party; presentation.flow_type disabled it), so a single-flow run is
+ * never "Conformità Completa", and the report says which flow was not
+ * assessed instead of leaving it to the list of skipped checks.
+ */
+export function resolveCoverageNotes(session: {
+  checks: { requirementId: string; result: string }[];
+  phase: Phase;
+}): string[] {
+  if (session.phase !== "presentation") return [];
+
+  const legs = [
+    { flow: "Same Device", flowType: "same-device", id: "RPR-84a" },
+    { flow: "Cross Device", flowType: "cross-device", id: "RPR-84b" },
+  ];
+  const found = legs.map((leg) => ({
+    ...leg,
+    check: session.checks.find((c) => c.requirementId === leg.id),
+  }));
+  if (found.every((leg) => leg.check === undefined)) {
+    return [
+      "RPR-84 non valutato: il Relying Party deve supportare sia il flusso Same Device sia il Cross Device, e questa esecuzione non contiene i controlli RPR-84a/RPR-84b.",
+    ];
+  }
+
+  return found
+    .filter(
+      (leg) =>
+        leg.check === undefined ||
+        (leg.check.result !== "PASS" && leg.check.result !== "FAIL"),
+    )
+    .map(
+      (leg) =>
+        `Flusso ${leg.flow} non valutato (${leg.id}): RPR-84 richiede che il Relying Party supporti sia il flusso Same Device sia il Cross Device. Eseguire di nuovo con presentation.flow_type = ${leg.flowType}.`,
+    );
+}
+
+/**
  * Distinct causes of the run's ERROR checks (the suite setup failure each one
  * records), for the executive summary.
  */
@@ -112,6 +153,27 @@ export function resolveSessionStatusLabel(
     PASSED: "Superata",
   };
   return labels[status];
+}
+
+/**
+ * Some checks are sub-cases this tool splits from one IT-Wallet 1.4.7 test
+ * case: the test plan defines RPR-84 and CI_083 only, the tool reports
+ * RPR-84a/RPR-84b (one per presentation flow) and CI_083a/CI_083b (two
+ * proof of possession cases). The report says so for the ones a run contains.
+ */
+export function resolveSubCaseNotes(
+  checks: { requirementId: string }[],
+): string[] {
+  const subCases = [
+    { ids: ["RPR-84a", "RPR-84b"], testCase: "RPR-84" },
+    { ids: ["CI_083a", "CI_083b"], testCase: "CI_083" },
+  ];
+  return subCases
+    .filter(({ ids }) => checks.some((c) => ids.includes(c.requirementId)))
+    .map(
+      ({ ids, testCase }) =>
+        `${ids.join(" e ")} sono sotto-casi di ${testCase} definiti da questo strumento: il piano di test IT-Wallet 1.4.7 definisce solo ${testCase}.`,
+    );
 }
 
 /**

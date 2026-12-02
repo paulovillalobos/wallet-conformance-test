@@ -4,6 +4,7 @@ import type { ConformanceCheck, ConformanceSession } from "@/report/types";
 
 import { loadConfigWithHierarchy } from "@/logic/config-loader";
 import { renderHtml } from "@/report/template";
+import { resolveTestPlanCoverage } from "@/report/test-plan-coverage";
 
 function check(
   requirementId: string,
@@ -79,7 +80,7 @@ describe("report template: compliance rate", () => {
     );
 
     expect(html).not.toContain(
-      '<p class="banner-status">Conformità Completa</p>',
+      '<p class="banner-status">Conformità Completa (controlli implementati:',
     );
     expect(html).toContain('<p class="banner-status">Non Conforme</p>');
     expect(html).toContain('<div class="banner-percent">99%</div>');
@@ -116,7 +117,9 @@ describe("report template: tier of each state", () => {
       "executive",
     );
 
-    expect(html).toContain('<p class="banner-status">Conformità Completa</p>');
+    expect(html).toContain(
+      '<p class="banner-status">Conformità Completa (controlli implementati:',
+    );
     expect(html).toContain("compliance-banner compliance-banner--passed");
     expect(html).toContain('<div class="banner-percent">100%</div>');
   });
@@ -135,7 +138,7 @@ describe("report template: tier of each state", () => {
 
       expect(html).toContain('<div class="banner-percent">100%</div>');
       expect(html).not.toContain(
-        '<p class="banner-status">Conformità Completa</p>',
+        '<p class="banner-status">Conformità Completa (controlli implementati:',
       );
       expect(html).toContain(
         '<p class="banner-status">Verifica Incompleta</p>',
@@ -164,7 +167,7 @@ describe("report template: tier of each state", () => {
     );
 
     expect(html).not.toContain(
-      '<p class="banner-status">Conformità Completa</p>',
+      '<p class="banner-status">Conformità Completa (controlli implementati:',
     );
     expect(html).toContain('<p class="banner-status">Verifica Incompleta</p>');
   });
@@ -206,7 +209,7 @@ describe("report template: tier of each state", () => {
 
     expect(html).toContain('<p class="banner-status">Verifica Parziale</p>');
     expect(html).not.toContain(
-      '<p class="banner-status">Conformità Completa</p>',
+      '<p class="banner-status">Conformità Completa (controlli implementati:',
     );
     expect(html).toContain(
       "Verifica Parziale: filtro sui nomi dei test (-t /CI_001/)",
@@ -347,6 +350,94 @@ describe("report template: session status", () => {
   });
 });
 
+describe("report template: flows not assessed (RPR-84)", () => {
+  const presentation = (checks: ConformanceCheck[]): ConformanceSession => ({
+    ...session(checks),
+    phase: "presentation",
+  });
+
+  it("states that the Same Device Flow was not assessed in a cross-device run", () => {
+    const html = renderHtml(
+      presentation([
+        check("RPR-84a", "NOT_CONFIGURED"),
+        check("RPR-84b", "PASS"),
+      ]),
+      undefined,
+      "technical",
+    );
+
+    expect(html).toContain("Requisiti non valutati in questa esecuzione");
+    expect(html).toContain("Flusso Same Device non valutato (RPR-84a)");
+    expect(html).not.toContain("Flusso Cross Device non valutato");
+  });
+
+  it.each([
+    "NOT_REACHED",
+    "NOT_CONFIGURED",
+    "NOT_APPLICABLE",
+    "ERROR",
+  ] as const)("states that the flow of a %s leg was not assessed", (result) => {
+    const html = renderHtml(
+      presentation([check("RPR-84a", "PASS"), check("RPR-84b", result)]),
+      undefined,
+      "technical",
+    );
+
+    expect(html).toContain("Flusso Cross Device non valutato (RPR-84b)");
+  });
+
+  it("states that RPR-84 was not assessed when neither leg ran", () => {
+    const html = renderHtml(
+      presentation([check("RPR-29", "PASS")]),
+      undefined,
+      "executive",
+    );
+
+    expect(html).toContain("RPR-84 non valutato");
+  });
+
+  it("adds no note to issuance reports", () => {
+    const html = renderHtml(
+      session([check("CI_001", "PASS")]),
+      undefined,
+      "executive",
+    );
+
+    expect(html).not.toContain("Requisiti non valutati");
+  });
+});
+
+describe("report template: sub-cases of a test case", () => {
+  it("states that RPR-84a/b and CI_083a/b are sub-cases of RPR-84 and CI_083", () => {
+    const html = renderHtml(
+      session([
+        check("RPR-84b", "PASS"),
+        check("CI_083a", "PASS"),
+        check("CI_083b", "FAIL"),
+      ]),
+      undefined,
+      "technical",
+    );
+
+    expect(html).toContain(
+      "RPR-84a e RPR-84b sono sotto-casi di RPR-84 definiti da questo strumento",
+    );
+    expect(html).toContain(
+      "CI_083a e CI_083b sono sotto-casi di CI_083 definiti da questo strumento",
+    );
+  });
+
+  it("adds no note when the run has no sub-case", () => {
+    const html = renderHtml(
+      session([check("CI_001", "PASS")]),
+      undefined,
+      "technical",
+    );
+
+    expect(html).not.toContain("sotto-casi");
+  });
+});
+
 describe("report template: solution name", () => {
   it("names the Issuer or Relying Party under test, not the simulated wallet", () => {
     const config = loadConfigWithHierarchy();
@@ -408,5 +499,19 @@ describe("report template: solution name", () => {
     expect(html).toMatch(
       /Configurazioni di credenziale verificate<\/p>\s*<p class="info-value">dc_sd_jwt_mDL, mso_mdoc_mDL<\/p>/,
     );
+  });
+});
+
+describe("report template: test plan coverage", () => {
+  it("states in a complete verdict how much of the 1.4.7 test plan the tool implements, and lists the rest", () => {
+    const { implemented, missing, total } = resolveTestPlanCoverage("issuance");
+    const html = renderHtml(session(many(3, "PASS")), undefined, "executive");
+
+    expect(html).toContain(
+      `<p class="banner-status">Conformità Completa (controlli implementati: ${implemented.length} di ${total} del piano di test 1.4.7)</p>`,
+    );
+    expect(missing.length).toBeGreaterThan(0);
+    expect(html).toContain(`${missing.slice(0, 3).join(", ")}`);
+    expect(html).toContain("non incidono sullo stato complessivo");
   });
 });
