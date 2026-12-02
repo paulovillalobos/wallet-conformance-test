@@ -68,12 +68,19 @@ export async function fetchTypeMetadata(
   }
 }
 
+// Statuses by which the Type Metadata endpoint refuses to serve a document.
+// credential-data-model.rst: SD-JWT VC Digital Credentials "MAY be provided
+// along with a Type Metadata Document", which "MAY be retrieved through a
+// well-known endpoint"; 1.4.7 sets no status for an Issuer that provides
+// none, so any of these means not provided, not only 404.
+export const TYPE_METADATA_NOT_PROVIDED_STATUSES = [401, 403, 404, 405, 410];
+
 /**
  * Fetches the Type Metadata Document of every issued SD-JWT VC, not only
- * the first. A 404 means the Issuer does not provide that document (MAY)
- * and leaves the credential out, unless it carries vct#integrity
- * (typeMetadataNotFoundProblem), which fails. An empty result means no
- * credential has a document.
+ * the first. A refusal (TYPE_METADATA_NOT_PROVIDED_STATUSES) means the
+ * Issuer does not provide that document (MAY) and leaves the credential
+ * out, unless it carries vct#integrity (typeMetadataNotFoundProblem), which
+ * fails. An empty result means no credential has a document.
  *
  * @param payloads - The payloads of the issued SD-JWT VCs
  */
@@ -89,8 +96,8 @@ export async function fetchTypeMetadataOfEach(
       throw new Error("The SD-JWT VC payload has no vct string");
     }
     const response = await fetchTypeMetadata(fetcher, credentialIssuer, vct);
-    if (response.status === 404) {
-      const problem = typeMetadataNotFoundProblem(payload);
+    if (TYPE_METADATA_NOT_PROVIDED_STATUSES.includes(response.status)) {
+      const problem = typeMetadataNotFoundProblem(payload, response.status);
       if (problem) throw new Error(problem);
       continue;
     }
@@ -256,20 +263,23 @@ export function sdJwtFormatsFor(walletVersion: string): string[] {
 }
 
 /**
- * Why a 404 of the Type Metadata endpoint fails the check, or undefined
- * when it only means the document is not provided (MAY). A credential with
+ * Why a refusal of the Type Metadata endpoint (404, or another status of
+ * TYPE_METADATA_NOT_PROVIDED_STATUSES) fails the check, or undefined when
+ * it only means the document is not provided (MAY). A credential with
  * vct#integrity binds a Type Metadata Document, and the claim "MUST be
  * verified" (credential-data-model.rst), which a Wallet cannot do when the
  * Issuer does not serve the document.
  *
  * @param payload - The SD-JWT VC payload
+ * @param status - The endpoint's HTTP status
  */
 export function typeMetadataNotFoundProblem(
   payload: Record<string, unknown>,
+  status = 404,
 ): string | undefined {
   return payload["vct#integrity"] === undefined
     ? undefined
-    : `The Type Metadata endpoint answered 404 for vct ${String(payload["vct"])}, but the credential carries vct#integrity, which binds a Type Metadata Document the Wallet MUST verify (credential-data-model.rst)`;
+    : `The Type Metadata endpoint answered ${status} for vct ${String(payload["vct"])}, but the credential carries vct#integrity, which binds a Type Metadata Document the Wallet MUST verify (credential-data-model.rst)`;
 }
 
 /**

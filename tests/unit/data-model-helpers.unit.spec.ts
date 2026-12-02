@@ -107,6 +107,20 @@ describe("fetchTypeMetadataOfEach (CI_121, CI_134, CI_134a, CI_135)", () => {
     ).resolves.toEqual([]);
   });
 
+  it.each([401, 403, 405, 410])(
+    "takes a %i like a 404 for not provided, unless the credential has vct#integrity",
+    async (status) => {
+      await expect(
+        fetchTypeMetadataOfEach(fetcher({ a: status }), issuer, [{ vct: "a" }]),
+      ).resolves.toEqual([]);
+      await expect(
+        fetchTypeMetadataOfEach(fetcher({ a: status }), issuer, [
+          { vct: "a", "vct#integrity": "sha256-abc" },
+        ]),
+      ).rejects.toThrow(`answered ${status} for vct a`);
+    },
+  );
+
   it("keeps any other status for the check to fail", async () => {
     const [answer] = await fetchTypeMetadataOfEach(fetcher({}), issuer, [
       { vct: "a" },

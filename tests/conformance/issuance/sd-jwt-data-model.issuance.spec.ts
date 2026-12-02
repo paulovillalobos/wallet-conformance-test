@@ -41,7 +41,7 @@ import {
 // "MAY be provided along with a Type Metadata Document". A credential with
 // vct#integrity says it has one (fetchTypeMetadataOfEach).
 const typeMetadataNotProvided = notApplicable(
-  "l'endpoint .well-known/type-metadata risponde 404: il Type Metadata Document è OPZIONALE (MAY) in IT-Wallet 1.4.7 e il Credential Issuer non lo fornisce",
+  "l'endpoint .well-known/type-metadata non fornisce il documento (HTTP 401, 403, 404, 405 o 410): il Type Metadata Document è OPZIONALE (MAY) in IT-Wallet 1.4.7 e il Credential Issuer non lo fornisce",
 );
 
 function parseTypeMetadata(answer: TypeMetadataAnswer): unknown {
@@ -1248,7 +1248,7 @@ testConfigs.forEach((testConfig) => {
         );
         if (answers.length === 0) {
           log.debug(
-            "→ CI_134 skipped: endpoint returned 404 (Type Metadata is optional)",
+            "→ CI_134 skipped: endpoint does not provide Type Metadata (optional)",
           );
           skip(typeMetadataNotProvided);
           return;
@@ -1309,7 +1309,7 @@ testConfigs.forEach((testConfig) => {
           return;
         }
 
-        // A 404 for the uppercased vct proves nothing when the Issuer
+        // A refusal of the uppercased vct proves nothing when the Issuer
         // provides no Type Metadata at all.
         const answers = await fetchTypeMetadataOfEach(
           fetcher,
@@ -1412,14 +1412,14 @@ testConfigs.forEach((testConfig) => {
         );
         if (answers.length === 0) {
           log.debug(
-            "→ CI_135 skipped: endpoint returned 404 (Type Metadata is optional)",
+            "→ CI_135 skipped: endpoint does not provide Type Metadata (optional)",
           );
           skip(typeMetadataNotProvided);
           return;
         }
         for (const answer of answers) {
-          // Only 404 says the Issuer does not provide the document; any
-          // other error status fails.
+          // Only a refusal (TYPE_METADATA_NOT_PROVIDED_STATUSES) says the
+          // Issuer does not provide the document; any other status fails.
           const body = parseTypeMetadata(answer);
           log.debug(`  Validating type metadata schema for vct: ${answer.vct}`);
 
