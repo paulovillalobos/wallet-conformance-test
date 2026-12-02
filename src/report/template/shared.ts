@@ -21,6 +21,8 @@ interface ComplianceBannerData {
 }
 
 interface DetailsGridData {
+  credentialConfigurationIds: string[];
+  declarations: string[];
   entityName: string;
   executedAt: string;
   profile: string;
@@ -270,7 +272,30 @@ export function renderComplianceBanner({
 // ─── Details grid ─────────────────────────────────────────────────────────────
 
 export function renderDetailsGrid(data: DetailsGridData): string {
-  const { entityName, executedAt, profile, solutionName, specVersion } = data;
+  const {
+    credentialConfigurationIds,
+    declarations,
+    entityName,
+    executedAt,
+    profile,
+    solutionName,
+    specVersion,
+  } = data;
+
+  // "Ente" comes from report.entity_name and is left out when not configured.
+  const entityCard = entityName
+    ? `
+        <article class="info-card">
+          <p class="info-label">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+              <path d="M4 20h16M6 20V9l6-4 6 4v11M9 20v-7h6v7M9 10h.01M12 10h.01M15 10h.01" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Ente
+          </p>
+          <p class="info-value">${escapeHtml(entityName)}</p>
+        </article>
+`
+    : "";
 
   return `
     <section aria-labelledby="details-title">
@@ -282,17 +307,7 @@ export function renderDetailsGrid(data: DetailsGridData): string {
         Dettagli del test
       </h2>
 
-      <div class="details-grid">
-        <article class="info-card">
-          <p class="info-label">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-              <path d="M4 20h16M6 20V9l6-4 6 4v11M9 20v-7h6v7M9 10h.01M12 10h.01M15 10h.01" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            Ente
-          </p>
-          <p class="info-value">${escapeHtml(entityName)}</p>
-        </article>
-
+      <div class="details-grid">${entityCard}
         <article class="info-card">
           <p class="info-label">Nome della soluzione</p>
           <p class="info-value">${escapeHtml(solutionName)}</p>
@@ -302,7 +317,26 @@ export function renderDetailsGrid(data: DetailsGridData): string {
           <p class="info-label">Profilo</p>
           <p class="info-value">${escapeHtml(profile)}</p>
         </article>
-
+${
+  credentialConfigurationIds.length > 0
+    ? `
+        <article class="info-card">
+          <p class="info-label">Configurazioni di credenziale verificate</p>
+          <p class="info-value">${credentialConfigurationIds.map(escapeHtml).join(", ")}</p>
+        </article>
+`
+    : ""
+}
+${
+  declarations.length > 0
+    ? `
+        <article class="info-card">
+          <p class="info-label">Dichiarazioni dell'operatore</p>
+          <p class="info-value">${declarations.map(escapeHtml).join("; ")}</p>
+        </article>
+`
+    : ""
+}
         <article class="info-card">
           <p class="info-label">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">

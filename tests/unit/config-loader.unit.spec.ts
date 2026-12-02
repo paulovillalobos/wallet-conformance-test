@@ -438,6 +438,19 @@ describe("loadConfigWithHierarchy – defaults", () => {
     ).toBe("cross-device");
   });
 
+  it("leaves report.entity_name empty unless it is configured", () => {
+    expect(loadConfigWithHierarchy({}, DEFAULT_INI).report.entity_name).toBe(
+      "",
+    );
+
+    const customIni = path.join(process.cwd(), "custom.ini");
+    writeFileSync(customIni, "[report]\nentity_name = Example Organization\n");
+    expect(
+      loadConfigWithHierarchy({ fileIni: customIni }, DEFAULT_INI).report
+        .entity_name,
+    ).toBe("Example Organization");
+  });
+
   it("keeps the same trust_anchor.verify default when the base INI omits it", () => {
     const baseIni = path.join(process.cwd(), "base.ini");
     writeFileSync(

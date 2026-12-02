@@ -18,6 +18,8 @@ export function renderTechnicalView(
     checkCards,
     compliancePct,
     complianceTier,
+    credentialConfigurationIds,
+    declarations,
     entityName,
     errorCount,
     executedAt,
@@ -47,7 +49,7 @@ export function renderTechnicalView(
 
       <hr class="rule"/>
 
-      ${renderDetailsGrid({ entityName, executedAt, profile, solutionName, specVersion })}
+      ${renderDetailsGrid({ credentialConfigurationIds, declarations, entityName, executedAt, profile, solutionName, specVersion })}
 
 
       <section aria-labelledby="checks-title">

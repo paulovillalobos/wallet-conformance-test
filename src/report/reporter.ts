@@ -178,8 +178,11 @@ export class ConformanceReporter implements Reporter {
     this.modulesNotRun = [];
 
     createSession(this.db, {
+      credentialConfigurationIds: this.readCredentialConfigurationIds(),
+      declarations: this.readDeclarations(),
       entityName: DEFAULT_ENTITY_NAME,
       id: this.sessionId,
+      organizationName: this.readOrganizationName(),
       phase: this.testType,
       startedAt: new Date().toISOString(),
       status: "OPEN",
@@ -446,6 +449,40 @@ export class ConformanceReporter implements Reporter {
 
   private parseTestCaseName(name: string): string {
     return name.replace(REQUIREMENT_ID_PATTERN, "").trim();
+  }
+
+  private readCredentialConfigurationIds(): string[] | undefined {
+    if (this.testType !== "issuance") return undefined;
+    try {
+      const ids = loadConfigWithHierarchy().issuance.credential_types;
+      return ids.length > 0 ? ids : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Operator settings that change how the report judges the run. */
+  private readDeclarations(): string[] | undefined {
+    if (this.testType !== "issuance") return undefined;
+    try {
+      const offer = loadConfigWithHierarchy().issuance.credential_offer;
+      return offer ? [`issuance.credential_offer = ${offer}`] : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * The organization behind the solution under test, from report.entity_name,
+   * recorded with the run so that its report shows the value the run used.
+   */
+  private readOrganizationName(): string | undefined {
+    try {
+      const name = loadConfigWithHierarchy().report?.entity_name.trim();
+      return name ? name : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   private readStepsMapping(): Record<string, string> {

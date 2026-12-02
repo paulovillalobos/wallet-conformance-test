@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ConformanceCheck, ConformanceSession } from "@/report/types";
 
+import { loadConfigWithHierarchy } from "@/logic/config-loader";
 import { renderHtml } from "@/report/template";
 
 function check(
@@ -343,5 +344,69 @@ describe("report template: session status", () => {
 
     expect(html).toContain(`Stato della sessione: ${label}`);
     expect(html).not.toContain(`Stato della sessione: ${status}`);
+  });
+});
+
+describe("report template: solution name", () => {
+  it("names the Issuer or Relying Party under test, not the simulated wallet", () => {
+    const config = loadConfigWithHierarchy();
+    const html = renderHtml(
+      session([check("CI_001", "PASS")]),
+      config,
+      "executive",
+    );
+
+    expect(html).toContain(
+      '<p class="info-label">Nome della soluzione</p>\n          <p class="info-value">Issuer under test</p>',
+    );
+    expect(html).not.toContain(config.wallet.wallet_name);
+  });
+
+  it("leaves out the organization (Ente) when the run recorded none, instead of repeating the solution", () => {
+    const config = loadConfigWithHierarchy();
+    const html = renderHtml(
+      session([check("CI_001", "PASS")]),
+      { ...config, report: { entity_name: "Not the run's organization" } },
+      "executive",
+    );
+
+    expect(html).not.toContain("Ente");
+    expect(html.split("Issuer under test").length - 1).toBe(2);
+    expect(html).toContain(
+      "È stata eseguita una verifica di conformità per Issuer under test",
+    );
+  });
+
+  it("shows the organization (Ente) the run recorded, not the INI read when the report is made", () => {
+    const config = loadConfigWithHierarchy();
+    const html = renderHtml(
+      {
+        ...session([check("CI_001", "PASS")]),
+        organizationName: "Example Organization",
+      },
+      { ...config, report: { entity_name: "Another Organization" } },
+      "executive",
+    );
+
+    expect(html).not.toContain("Another Organization");
+
+    expect(html).toMatch(
+      /Ente\s*<\/p>\s*<p class="info-value">Example Organization<\/p>/,
+    );
+  });
+
+  it("names the credential configurations the run tested", () => {
+    const html = renderHtml(
+      {
+        ...session([check("CI_001", "PASS")]),
+        credentialConfigurationIds: ["dc_sd_jwt_mDL", "mso_mdoc_mDL"],
+      },
+      loadConfigWithHierarchy(),
+      "executive",
+    );
+
+    expect(html).toMatch(
+      /Configurazioni di credenziale verificate<\/p>\s*<p class="info-value">dc_sd_jwt_mDL, mso_mdoc_mDL<\/p>/,
+    );
   });
 });

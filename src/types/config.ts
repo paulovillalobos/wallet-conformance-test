@@ -91,6 +91,14 @@ export const configSchema = z.object({
     tests_dir: z.string().optional(),
     verifier: z.string().url().optional(),
   }),
+  report: z
+    .object({
+      // Organization behind the solution under test ("Ente" in the report);
+      // the field is left out of the report when empty.
+      entity_name: z.string().optional().default(""),
+    })
+    .optional()
+    .default({ entity_name: "" }),
   steps_mapping: z
     .object({
       mapping: z.record(z.string(), z.string()).optional().default({}),

@@ -67,5 +67,10 @@ function initSchema(db: DatabaseSync): void {
       PRIMARY KEY (session_id, name)
     );
   `);
-  addMissingSessionColumns(db, { selection: "TEXT" });
+  addMissingSessionColumns(db, {
+    credential_configuration_ids: "TEXT",
+    declarations: "TEXT",
+    organization_name: "TEXT",
+    selection: "TEXT",
+  });
 }

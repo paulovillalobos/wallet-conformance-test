@@ -13,7 +13,9 @@ export interface ReportData {
   checks: ConformanceCheck[];
   compliancePct: number | undefined;
   complianceTier: ComplianceTier;
+  credentialConfigurationIds: string[];
   criticalChecks: ConformanceCheck[];
+  declarations: string[];
   entityName: string;
   errorCauses: string[];
   errorCount: number;

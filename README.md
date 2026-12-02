@@ -528,6 +528,8 @@ Which state a test that does not run gets:
 - `NOT_APPLICABLE` (does not block): the refresh-token suite when the Issuer issued no refresh token (OPTIONAL in the Token Response), the deferred suite when the Issuer issued the credential immediately; the data-model suite of the other credential format; the Credential Offer checks (CI_010, CI_012, CI_013) when no `credential_offer_uri` is set (the Third-Party Initiated Flow is MAY); CI_134 and CI_135 when the Type Metadata endpoint answers 404 (MAY); RPR-82 when the Relying Party metadata has no `response_types_supported` (checked "when present"); PID-only checks for another credential; requirements another IT-Wallet version does not define; CI_072 when the Issuer does not offer batch issuance.
 - `NOT_REACHED` (blocks): a runtime precondition that did not hold, or a limitation of the tool or of the configuration, named as such in the reason (no Trust Anchor in `trust.federation_trust_anchors` with `trust_anchor.verify = true`, a backup file that is missing for the configured `notification_id_reissuance` or `transaction_id_deferred`).
 
+Set `report.entity_name` in your INI to show the organisation behind the solution as "Ente" in the report. The run records the value it started with, so a report made later shows the organisation of that run; the field is left out when the run recorded none.
+
 ### Listing Runs
 
 ```bash

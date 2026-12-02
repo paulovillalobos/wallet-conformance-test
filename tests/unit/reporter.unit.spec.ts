@@ -20,7 +20,9 @@ import {
 } from "@/report/session-store";
 
 const state = vi.hoisted(() => ({
+  credentialOffer: undefined as string | undefined,
   db: undefined as DatabaseSync | undefined,
+  entityName: "",
   stepsMapping: {} as Record<string, string>,
 }));
 
@@ -40,7 +42,12 @@ vi.mock("@/report/db", async (importOriginal) => {
 vi.mock("@/logic", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/logic")>()),
   loadConfigWithHierarchy: () => ({
+    issuance: {
+      credential_offer: state.credentialOffer,
+      credential_types: ["dc_sd_jwt_mDL"],
+    },
     logging: {},
+    report: { entity_name: state.entityName },
     steps_mapping: { mapping: state.stepsMapping },
   }),
 }));
@@ -400,6 +407,50 @@ describe("ConformanceReporter: partial selection of tests", () => {
 
     expect(session?.selection).toBeUndefined();
     expect(session?.status).toBe("PASSED");
+  });
+});
+
+describe("ConformanceReporter: organization under test", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    state.entityName = "";
+  });
+
+  it("records report.entity_name with the run when it starts", async () => {
+    state.entityName = " Example Organization ";
+    const session = await run([
+      { name: "CI_001: ok", result: { state: "passed" } },
+    ]);
+
+    expect(session?.organizationName).toBe("Example Organization");
+  });
+
+  it("records the credential configurations an issuance run tests", async () => {
+    const session = await run([
+      { name: "CI_001: ok", result: { state: "passed" } },
+    ]);
+
+    expect(session?.credentialConfigurationIds).toEqual(["dc_sd_jwt_mDL"]);
+  });
+
+  it("records the operator's declarations, such as issuance.credential_offer", async () => {
+    state.credentialOffer = "unsupported";
+    const session = await run([
+      { name: "CI_001: ok", result: { state: "passed" } },
+    ]);
+    state.credentialOffer = undefined;
+
+    expect(session?.declarations).toEqual([
+      "issuance.credential_offer = unsupported",
+    ]);
+  });
+
+  it("records no organization when report.entity_name is empty", async () => {
+    const session = await run([
+      { name: "CI_001: ok", result: { state: "passed" } },
+    ]);
+
+    expect(session?.organizationName).toBeUndefined();
   });
 });
 

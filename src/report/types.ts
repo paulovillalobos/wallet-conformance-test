@@ -17,8 +17,13 @@ export interface ConformanceCheck {
 export interface ConformanceSession {
   checks: ConformanceCheck[];
   closedAt?: string;
+  credentialConfigurationIds?: string[];
+  // Operator settings the report states, e.g. issuance.credential_offer.
+  declarations?: string[];
   entityName: string;
   id: string;
+  // report.entity_name ("Ente" in the report).
+  organizationName?: string;
   phase: Phase;
   // Why the run is partial (a test selection or an override).
   selection?: string;

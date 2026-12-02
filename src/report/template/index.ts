@@ -62,10 +62,15 @@ function buildReportData(
     checks,
     compliancePct,
     complianceTier,
+    credentialConfigurationIds: session.credentialConfigurationIds ?? [],
     criticalChecks: checks.filter(
       (c) => c.result === "FAIL" || c.result === "ERROR",
     ),
-    entityName: session.entityName,
+    declarations: session.declarations ?? [],
+    // "Ente" is the organization behind the solution, which the run cannot
+    // learn from the target: the run records report.entity_name when it
+    // starts, and the report leaves it out when the run recorded none.
+    entityName: session.organizationName ?? "",
     errorCauses: resolveErrorCauses(checks),
     errorCount: counts.error,
     executedAt: session.startedAt ? formatDateTime(session.startedAt) : "-",
@@ -80,7 +85,10 @@ function buildReportData(
     selection: session.selection,
     sessionId: session.id,
     sessionStatus: session.status,
-    solutionName: config?.wallet.wallet_name ?? "-",
+    // The solution under test is the Credential Issuer / Relying Party whose name
+    // the run recorded from its Entity Configuration; wallet.wallet_name is the
+    // wallet this tool simulates.
+    solutionName: session.entityName,
     specVersion: `Regole Tecniche ${config?.wallet.wallet_version.replace("_", ".")}`,
     statusLabel,
     totalChecks,

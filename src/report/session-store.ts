@@ -27,8 +27,11 @@ interface CheckRow {
 
 interface SessionRow {
   closed_at: null | string;
+  credential_configuration_ids: null | string;
+  declarations: null | string;
   entity_name: null | string;
   id: string;
+  organization_name: null | string;
   phase: Phase;
   selection: null | string;
   started_at: string;
@@ -109,17 +112,23 @@ export function createSession(
         id,
         started_at,
         closed_at,
+        credential_configuration_ids,
+        declarations,
         entity_name,
+        organization_name,
         phase,
         status
       )
-      VALUES (?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
   ).run(
     session.id,
     session.startedAt,
     session.closedAt ?? null,
+    session.credentialConfigurationIds?.join(", ") ?? null,
+    session.declarations?.join("; ") ?? null,
     session.entityName,
+    session.organizationName ?? null,
     session.phase,
     session.status,
   );
@@ -165,7 +174,7 @@ export function getSession(
   const sessionRow = db
     .prepare(
       `
-        SELECT id, started_at, closed_at, entity_name, phase, selection, status
+        SELECT id, started_at, closed_at, credential_configuration_ids, declarations, entity_name, organization_name, phase, selection, status
         FROM sessions
         WHERE id = ?
       `,
@@ -203,8 +212,12 @@ export function getSession(
       timestamp: check.timestamp,
     })),
     closedAt: sessionRow.closed_at ?? undefined,
+    credentialConfigurationIds:
+      sessionRow.credential_configuration_ids?.split(", ") ?? undefined,
+    declarations: sessionRow.declarations?.split("; ") ?? undefined,
     entityName: sessionRow.entity_name ?? "-",
     id: sessionRow.id,
+    organizationName: sessionRow.organization_name ?? undefined,
     phase: sessionRow.phase,
     selection: sessionRow.selection ?? undefined,
     startedAt: sessionRow.started_at,

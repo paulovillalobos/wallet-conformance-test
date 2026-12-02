@@ -18,7 +18,9 @@ export function renderExecutiveView(
   const {
     compliancePct,
     complianceTier,
+    credentialConfigurationIds,
     criticalChecks,
+    declarations,
     entityName,
     errorCauses,
     errorCount,
@@ -40,7 +42,7 @@ export function renderExecutiveView(
     versionPill,
   } = data;
 
-  const narrative1 = `${escapeHtml(entityName)} ha eseguito una verifica di conformità per ${escapeHtml(solutionName)} (profilo ${escapeHtml(profile)}) secondo le ${escapeHtml(specVersion)} il ${escapeHtml(executedAt)}.`;
+  const narrative1 = `È stata eseguita una verifica di conformità per ${escapeHtml(solutionName)} (profilo ${escapeHtml(profile)}) secondo le ${escapeHtml(specVersion)} il ${escapeHtml(executedAt)}.`;
   const narrative2 = `${renderOutcomeSentence({ errorCauses, errorCount, failCount, notApplicableCount, notConfiguredCount, notReachedCount, passCount, totalChecks })}<br/>${renderRateSentence(compliancePct, failCount + errorCount + passCount, statusLabel)}`;
 
   const criticalBox =
@@ -64,7 +66,7 @@ export function renderExecutiveView(
 
       <hr class="rule"/>
 
-      ${renderDetailsGrid({ entityName, executedAt, profile, solutionName, specVersion })}
+      ${renderDetailsGrid({ credentialConfigurationIds, declarations, entityName, executedAt, profile, solutionName, specVersion })}
 
       <section aria-labelledby="validation-title">
         <h2 id="validation-title" class="section-title">Riepilogo della verifica</h2>
