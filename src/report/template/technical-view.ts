@@ -51,7 +51,7 @@ export function renderTechnicalView(
       ${showPrintTabBar ? renderPrintTabBar("technical") : ""}
       ${renderHeader(versionPill)}
 
-      ${renderComplianceBanner({ compliancePct, complianceTier, errorCount, notApplicableCount, notConfiguredCount, notReachedCount, selection, sessionStatus, statusLabel })}
+      ${renderComplianceBanner({ compliancePct, complianceTier, declarations, errorCount, notApplicableCount, notConfiguredCount, notReachedCount, selection, sessionStatus, statusLabel })}
 
       <hr class="rule"/>
 

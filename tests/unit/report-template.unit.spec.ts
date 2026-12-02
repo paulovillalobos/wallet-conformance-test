@@ -502,6 +502,23 @@ describe("report template: solution name", () => {
   });
 });
 
+describe("report template: operator declarations", () => {
+  it("shows the operator's declarations next to the overall state", () => {
+    const html = renderHtml(
+      {
+        ...session([check("CI_001", "PASS")]),
+        declarations: ["issuance.credential_offer = unsupported"],
+      },
+      undefined,
+      "executive",
+    );
+
+    expect(html).toMatch(
+      /<p class="banner-note">[^<]*Dichiarazioni dell'operatore: issuance.credential_offer = unsupported/,
+    );
+  });
+});
+
 describe("report template: test plan coverage", () => {
   it("states in a complete verdict how much of the 1.4.7 test plan the tool implements, and lists the rest", () => {
     const { implemented, missing, total } = resolveTestPlanCoverage("issuance");

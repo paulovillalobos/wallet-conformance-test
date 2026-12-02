@@ -12,6 +12,7 @@ import {
 interface ComplianceBannerData {
   compliancePct: number | undefined;
   complianceTier: ComplianceTier;
+  declarations: string[];
   errorCount: number;
   notApplicableCount: number;
   notConfiguredCount: number;
@@ -200,6 +201,7 @@ export function renderCheckCard(check: ConformanceCheck): string {
 export function renderComplianceBanner({
   compliancePct,
   complianceTier,
+  declarations,
   errorCount,
   notApplicableCount,
   notConfiguredCount,
@@ -245,6 +247,9 @@ export function renderComplianceBanner({
     selection === undefined
       ? undefined
       : `Verifica Parziale: ${escapeHtml(selection)}`,
+    declarations.length > 0
+      ? `Dichiarazioni dell'operatore: ${declarations.map(escapeHtml).join("; ")}`
+      : undefined,
   ].filter((note): note is string => note !== undefined);
   const bannerNote = [
     `Stato della sessione: ${escapeHtml(resolveSessionStatusLabel(sessionStatus))}`,

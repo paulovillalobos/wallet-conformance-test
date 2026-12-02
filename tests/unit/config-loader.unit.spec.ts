@@ -483,7 +483,12 @@ describe("loadConfigWithHierarchy – defaults", () => {
         DEFAULT_INI,
       ),
     ).toThrow(
-      /credential_offer = unsupported and issuance.credential_offer_uri/,
+      expect.objectContaining({
+        message: expect.stringMatching(
+          /credential_offer = unsupported and issuance.credential_offer_uri/,
+        ),
+        name: "ToolError",
+      }),
     );
   });
 });
