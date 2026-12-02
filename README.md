@@ -503,7 +503,7 @@ The built-in `ConformanceReporter` (a Vitest reporter) hooks into each test run 
   - `PASS` / `FAIL`: the test ran.
   - `ERROR`: the test never ran because its suite setup (`beforeAll`) failed on the target's answer, e.g. the Credential Issuer refused the PAR. It is a failure of the target: it counts as failed. The report shows the cause.
   - `NOT_REACHED`: the test did not run for a reason that is not the target's fault: a precondition could not be established at runtime (e.g. no Relying Party session could be opened), a limitation of the tool or of the run's configuration (a missing backup file, no Trust Anchor configured; the reason says so), or the test is a `todo`.
-  - `NOT_CONFIGURED`: a test IT-Wallet requires of the target that this run's configuration disabled. The reason says what to set to assess it.
+  - `NOT_CONFIGURED`: a test IT-Wallet requires of the target, disabled by this run's configuration. The reason says what to set to assess it.
   - `NOT_APPLICABLE`: the target legitimately does not use an OPTIONAL feature the test needs (IT-Wallet says OPTIONAL or MAY).
 - A timestamp and, unless the test passed, the error message or the reason it did not run
 
