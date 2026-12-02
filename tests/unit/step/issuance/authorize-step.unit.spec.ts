@@ -256,7 +256,7 @@ describe("headless authorization that stays at a login form", () => {
     }
   });
 
-  it("is the target's when its IdP refuses the credentials the operator set", async () => {
+  it("is a tool error that names the refusal when an IdP refuses the credentials the operator set", async () => {
     const error = await headlessTimeoutError(
       loginPage(
         "https://idp.issuer.example/login",
@@ -266,7 +266,8 @@ describe("headless authorization that stays at a login form", () => {
       true,
       true,
     );
-    expect(error.name).toBe("Error");
+    expect(error.name).toBe("ToolError");
+    expect(error.code).toBe("IDP_LOGIN_FAILED");
     expect(error.message).toContain(
       "the IdP refused the credentials set in CONFIG_IDP_USERNAME",
     );
@@ -283,17 +284,39 @@ describe("headless authorization that stays at a login form", () => {
       true,
     );
     vi.unstubAllEnvs();
-    expect(error.name).toBe("Error");
+    expect(error.code).toBe("IDP_LOGIN_FAILED");
+    expect(error.message).toContain(
+      "the IdP refused the credentials set in CONFIG_IDP_USERNAME",
+    );
   });
 
-  it("is the target's when its own login form shows no credentials error", async () => {
-    const error = await headlessTimeoutError(
-      loginPage("https://idp.issuer.example/login", "Accedi"),
-      100,
-      true,
-      false,
-    );
-    expect(error.name).toBe("Error");
-    expect(error.message).toContain("with no credentials error from the IdP");
+  it("is a tool error when a login form without a credentials error stays, with or without the operator's credentials", async () => {
+    for (const credentialsConfigured of [false, true]) {
+      const error = await headlessTimeoutError(
+        loginPage("https://idp.issuer.example/login", "Accedi"),
+        100,
+        true,
+        credentialsConfigured,
+      );
+      expect(error.name).toBe("ToolError");
+      expect(error.code).toBe("IDP_LOGIN_FAILED");
+    }
+  });
+
+  it("is a tool error when the login never reaches a form the tool can fill (QR code or app flows)", async () => {
+    for (const credentialsConfigured of [false, true]) {
+      const error = await headlessTimeoutError(
+        {
+          $: vi.fn().mockResolvedValue(null),
+          evaluate: vi.fn().mockResolvedValue("Inquadra il QR code"),
+          url: () => "https://idp.issuer.example/qr",
+        },
+        100,
+        false,
+        credentialsConfigured,
+      );
+      expect(error.name).toBe("ToolError");
+      expect(error.code).toBe("HEADLESS_AUTHORIZE_TIMEOUT");
+    }
   });
 });
