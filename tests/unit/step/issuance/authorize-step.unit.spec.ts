@@ -12,7 +12,10 @@ import type { Config } from "@/types";
 
 import { startCallbackServer } from "@/logic/callback-server";
 import { createQuietLogger } from "@/logic/logs";
-import { AuthorizeDefaultStep } from "@/step/issuance/authorize-step";
+import {
+  AuthorizeDefaultStep,
+  headlessTimeoutError,
+} from "@/step/issuance/authorize-step";
 
 // ---------------------------------------------------------------------------
 // Module-level mocks
@@ -208,5 +211,89 @@ describe("AuthorizeDefaultStep headless PID authorization", () => {
         timeout: 2000,
       });
     });
+  });
+});
+
+describe("headless authorization that stays at a login form", () => {
+  const loginPage = (url: string, text: string) => ({
+    $: vi.fn().mockResolvedValue({}),
+    evaluate: vi.fn().mockResolvedValue(text),
+    url: () => url,
+  });
+
+  it("is a tool error at the demo IdP, whose credentials the tool sends by default", async () => {
+    const error = await headlessTimeoutError(
+      loginPage("https://cie-provider.example.org/login", "Login"),
+      100,
+      true,
+    );
+    expect(error.name).toBe("ToolError");
+  });
+
+  it("is a tool error at the demo IdP also when the operator set credentials", async () => {
+    const error = await headlessTimeoutError(
+      loginPage("https://cie-provider.example.org/login", "Login"),
+      100,
+      true,
+      true,
+    );
+    expect(error.name).toBe("ToolError");
+  });
+
+  it("is a tool error when the IdP refuses the demo credentials the operator left unset", async () => {
+    for (const text of [
+      "Invalid username or password.",
+      "Credenziali non valide",
+      "Please enter a correct username and password.",
+    ]) {
+      const error = await headlessTimeoutError(
+        loginPage("https://idp.issuer.example/login", text),
+        100,
+        true,
+        false,
+      );
+      expect(error.name).toBe("ToolError");
+    }
+  });
+
+  it("is the target's when its IdP refuses the credentials the operator set", async () => {
+    const error = await headlessTimeoutError(
+      loginPage(
+        "https://idp.issuer.example/login",
+        "Invalid username or password.",
+      ),
+      100,
+      true,
+      true,
+    );
+    expect(error.name).toBe("Error");
+    expect(error.message).toContain(
+      "the IdP refused the credentials set in CONFIG_IDP_USERNAME",
+    );
+  });
+
+  it("reads CONFIG_IDP_PASSWORD to tell whether the operator set credentials", async () => {
+    vi.stubEnv("CONFIG_IDP_PASSWORD", "operator-secret");
+    const error = await headlessTimeoutError(
+      loginPage(
+        "https://idp.issuer.example/login",
+        "Invalid username or password.",
+      ),
+      100,
+      true,
+    );
+    vi.unstubAllEnvs();
+    expect(error.name).toBe("Error");
+  });
+
+  it("is the target's when its own login form shows no credentials error", async () => {
+    const error = await headlessTimeoutError(
+      loginPage("https://idp.issuer.example/login", "Accedi"),
+      100,
+      true,
+      false,
+    );
+    expect(error.name).toBe("Error");
+    expect(error.message).toContain("with no credentials error from the IdP");
   });
 });

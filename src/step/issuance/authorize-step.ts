@@ -677,24 +677,60 @@ async function completeAuthorizeHeadless({
   }
 }
 
+// The demo CIE OIDC IdP the headless authorization prefers, whose test
+// credentials are the CONFIG_IDP_* defaults.
+const DEMO_IDP_HOSTS = new Set(["cie-provider.example.org"]);
+// What an IdP says when it refuses the username or password.
+const IDP_CREDENTIAL_ERROR =
+  /invalid (?:username|password|credentials|login)|(?:incorrect|wrong) (?:username|password)|correct username and password|credenziali (?:non valide|errate)|(?:nome utente|username) o password (?:errat|non valid)/i;
+
 /**
  * A timeout still at the IdP login form after the tool submitted it is a
- * credentials problem of the run (ToolError), not of the issuer.
+ * credentials problem of the run (ToolError) only when the tool can tell:
+ * the IdP is the demo IdP whose credentials the tool sends by default, or
+ * the IdP refused the demo credentials because the operator set none. When
+ * the operator set CONFIG_IDP_PASSWORD and the IdP refuses it, or the login
+ * did not complete for another reason, the timeout is the target's.
+ *
+ * @param credentialsConfigured - Whether the operator set the IdP password
  */
-async function headlessTimeoutError(
-  page: Page,
+export async function headlessTimeoutError(
+  page: Pick<Page, "$" | "evaluate" | "url">,
   timeoutMs: number,
   loginSubmitted: boolean,
+  credentialsConfigured = Boolean(process.env.CONFIG_IDP_PASSWORD),
 ): Promise<Error> {
   if (loginSubmitted && (await page.$(passwordSelector))) {
-    return new ToolError(
-      `Headless authorize is still at the IdP login form after ${timeoutMs}ms (${page.url()}): set CONFIG_IDP_USERNAME and CONFIG_IDP_PASSWORD for this IdP${process.env.CONFIG_IDP_PASSWORD ? "" : " (unset, the demo password was used)"}`,
-      "IDP_LOGIN_FAILED",
+    const pageText = await page
+      .evaluate(() => document.body?.innerText ?? "")
+      .catch(() => "");
+    const credentialsRefused = IDP_CREDENTIAL_ERROR.test(pageText);
+    if (
+      isDemoIdp(page.url()) ||
+      (credentialsRefused && !credentialsConfigured)
+    ) {
+      return new ToolError(
+        `Headless authorize is still at the IdP login form after ${timeoutMs}ms (${page.url()}): set CONFIG_IDP_USERNAME and CONFIG_IDP_PASSWORD for this IdP${credentialsConfigured ? "" : " (unset, the demo password was used)"}`,
+        "IDP_LOGIN_FAILED",
+      );
+    }
+    return new Error(
+      credentialsRefused
+        ? `Headless authorize is still at the login form after ${timeoutMs}ms (${page.url()}): the IdP refused the credentials set in CONFIG_IDP_USERNAME and CONFIG_IDP_PASSWORD`
+        : `Headless authorize is still at the login form after ${timeoutMs}ms (${page.url()}), with no credentials error from the IdP`,
     );
   }
   return new Error(
     `Headless authorize timed out after ${timeoutMs}ms at ${page.url()}`,
   );
+}
+
+function isDemoIdp(url: string): boolean {
+  try {
+    return DEMO_IDP_HOSTS.has(new URL(url).hostname);
+  } catch {
+    return false;
+  }
 }
 
 /**
