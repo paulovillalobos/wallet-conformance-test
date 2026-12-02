@@ -40,30 +40,17 @@ jobs:
       - name: Build the image for the runner platform
         run: docker build --tag wct:pdf-smoke .
 
-      - name: Render a PDF report of a one-check run inside the image
+      - name: Render a PDF report of a run of the tool inside the image
         run: |
           mkdir -p data
-          # A minimal run; the tool adds the session columns it needs when it opens the database.
-          docker run --rm --entrypoint node \
-            -v "$PWD/data:/wallet-conformance-test/data" wct:pdf-smoke -e '
-              const { DatabaseSync } = require("node:sqlite");
-              const db = new DatabaseSync("data/wct.db");
-              db.exec(`CREATE TABLE sessions (id TEXT PRIMARY KEY, started_at TEXT NOT NULL, closed_at TEXT,
-                         entity_name TEXT NOT NULL, phase TEXT NOT NULL, status TEXT NOT NULL);
-                       CREATE TABLE checks (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id),
-                         requirement_id TEXT NOT NULL, description TEXT NOT NULL, phase TEXT NOT NULL,
-                         result TEXT NOT NULL, timestamp TEXT NOT NULL, error_message TEXT);`);
-              const id = "00000000-0000-4000-8000-000000000000";
-              const now = new Date().toISOString();
-              db.prepare("INSERT INTO sessions (id, started_at, closed_at, entity_name, phase, status) VALUES (?, ?, ?, ?, ?, ?)")
-                .run(id, now, now, "PDF smoke test", "issuance", "PASSED");
-              db.prepare("INSERT INTO checks VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-                .run("check-1", id, "CI_001", "smoke check", "issuance", "PASS", now, null);
-            '
+          # A run against a closed local port: every suite stops in its setup
+          # and the tool records the run as it records any run. It exits non-zero.
+          docker run --rm -v "$PWD/data:/wallet-conformance-test/data" wct:pdf-smoke \
+            test:issuance --credential-issuer-uri https://127.0.0.1:9 || true
           docker run --rm --entrypoint sh \
             -v "$PWD/data:/wallet-conformance-test/data" wct:pdf-smoke -c '
               ./docker-entrypoint.sh report create latest pdf \
-                && head -c 4 conformance-report-00000000-0000-4000-8000-000000000000.pdf | grep -q "%PDF"
+                && head -c 4 conformance-report-*.pdf | grep -q "%PDF"
             '
 
   build:
