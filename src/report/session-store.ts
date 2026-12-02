@@ -47,6 +47,29 @@ interface SessionRow {
 }
 
 /**
+ * Records the format a credential configuration declares, unless the
+ * session has one for it already.
+ *
+ * @returns The format the session recorded first for the configuration
+ */
+export function addSessionDeclaredFormat(
+  db: DatabaseSync,
+  sessionId: string,
+  configurationId: string,
+  format: string,
+): string {
+  db.prepare(
+    "INSERT OR IGNORE INTO declared_formats (session_id, configuration_id, format) VALUES (?, ?, ?)",
+  ).run(sessionId, configurationId, format);
+  const row = db
+    .prepare(
+      "SELECT format FROM declared_formats WHERE session_id = ? AND configuration_id = ?",
+    )
+    .get(sessionId, configurationId) as { format: string };
+  return row.format;
+}
+
+/**
  * Records that the run saw the target do something (e.g. "refresh_token");
  * see readObservationCondition in src/report/check-notes.ts.
  */

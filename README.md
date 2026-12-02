@@ -538,7 +538,7 @@ The state each test that does not run gets:
   - Deferred suite: the Issuer answered with a `transaction_id` and `transaction_id_deferred` is not set.
 - `NOT_APPLICABLE` (does not block):
   - Refresh-token suite: no issuance of the run got a refresh token (OPTIONAL). Deferred suite: every credential was issued immediately.
-  - Data-model suite of the other credential format.
+  - Data-model suite of the other credential format (the format the run read first for the configuration; a different format in a later read fails that suite's checks).
   - CI_010, CI_012, CI_013: `issuance.credential_offer = unsupported`, the operator's statement that the Issuer issues no Credential Offer (recorded with the run and shown in the report).
   - CI_088b, CI_161a: no `notification_id` in the Credential Response (OPTIONAL), and the Issuer publishes `notification_endpoint` (REQUIRED in 1.4.7, where CI_008 fails without it; with V1_0 or V1_3 the endpoint may be absent).
   - CI_114: the Issuer offers a single credential configuration.

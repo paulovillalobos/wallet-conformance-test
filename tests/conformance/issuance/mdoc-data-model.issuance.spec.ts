@@ -17,6 +17,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 
 import { parseMdoc } from "@/logic/mdoc";
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
+import { recordSessionDeclaredFormat } from "@/report/session-runtime";
 import {
   CredentialRequestResponse,
   getCredentialResponseCredentials,
@@ -55,6 +56,10 @@ testConfigs.forEach((testConfig) => {
       applicability = resolveDataModelApplicability({
         configurationId: testConfig.credentialConfigurationId,
         format: declaredFormat,
+        recordedFormat: recordSessionDeclaredFormat(
+          testConfig.credentialConfigurationId,
+          declaredFormat,
+        ),
         suite: "mdoc",
         suiteFormats: mdocFormats,
         walletVersion: orchestrator.getConfig().wallet.wallet_version,

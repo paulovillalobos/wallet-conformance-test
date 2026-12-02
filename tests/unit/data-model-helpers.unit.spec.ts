@@ -278,9 +278,38 @@ describe("resolveDataModelApplicability", () => {
     });
 
     expect(result.applies).toBe(false);
-    if (result.applies) throw new Error("expected a skip note");
+    if (result.applies || "failure" in result)
+      throw new Error("expected a skip note");
     expect(isNotApplicableNote(result.skipNote)).toBe(true);
     expect(result.skipNote).toContain("ha formato dc+sd-jwt");
+  });
+
+  it("fails both suites when the declared format changes during the run", () => {
+    const sdJwt = resolveDataModelApplicability({
+      ...sdJwtSuite,
+      configurationId: "mdl",
+      format: "mso_mdoc",
+      recordedFormat: "mso_mdoc",
+    });
+    const mdoc = resolveDataModelApplicability({
+      ...mdocSuite,
+      configurationId: "mdl",
+      format: "dc+sd-jwt",
+      recordedFormat: "mso_mdoc",
+    });
+
+    expect(sdJwt.applies).toBe(false);
+    expect(mdoc).toEqual({
+      applies: false,
+      failure: expect.stringContaining(
+        "declared format mso_mdoc for credential configuration mdl earlier in this run and dc+sd-jwt now",
+      ),
+    });
+    const skip = vi.fn() as unknown as (note?: string) => never;
+    expect(() => requireDataModelApplicability(mdoc, skip)).toThrow(
+      "earlier in this run",
+    );
+    expect(skip).not.toHaveBeenCalled();
   });
 
   it.each([undefined, "vc+sd-jwt", "jwt_vc_json"])(

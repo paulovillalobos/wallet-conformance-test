@@ -3,6 +3,7 @@ import type { Phase } from "@/report/types";
 
 import { openDb, resolveDbPath } from "@/report/db";
 import {
+  addSessionDeclaredFormat,
   addSessionObservation,
   getLatestOpenSessionId,
   updateSessionEntityName,
@@ -29,6 +30,31 @@ export function issuanceObservations(options: {
       ? "transaction_id"
       : undefined,
   ].filter((name): name is RunObservation => name !== undefined);
+}
+
+/**
+ * Records the format a credential configuration declares with the open
+ * issuance session, the first time a suite reads it, so that each
+ * data-model suite decides on the same format.
+ *
+ * @returns The format recorded first in this run, or undefined when no
+ *   issuance run is open
+ */
+export function recordSessionDeclaredFormat(
+  configurationId: string,
+  format: string | undefined,
+): string | undefined {
+  if (format === undefined) return undefined;
+  const db = openDb(resolveDbPath());
+
+  try {
+    const sessionId = getLatestOpenSessionId(db, "issuance");
+    return sessionId
+      ? addSessionDeclaredFormat(db, sessionId, configurationId, format)
+      : undefined;
+  } finally {
+    db.close();
+  }
 }
 
 export function recordSessionEntityNameFromEntityConfiguration(

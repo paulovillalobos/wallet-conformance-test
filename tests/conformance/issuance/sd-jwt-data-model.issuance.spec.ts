@@ -31,6 +31,7 @@ import { fetchWithConfig } from "@/logic";
 import { findDisclosureDigestProblems } from "@/logic/sd-jwt";
 import { WalletIssuanceOrchestratorFlow } from "@/orchestrator";
 import { notApplicable } from "@/report/check-notes";
+import { recordSessionDeclaredFormat } from "@/report/session-runtime";
 import {
   CredentialRequestResponse,
   getCredentialResponseCredentials,
@@ -88,6 +89,10 @@ testConfigs.forEach((testConfig) => {
       applicability = resolveDataModelApplicability({
         configurationId: testConfig.credentialConfigurationId,
         format: declaredFormat,
+        recordedFormat: recordSessionDeclaredFormat(
+          testConfig.credentialConfigurationId,
+          declaredFormat,
+        ),
         suite: "SD-JWT VC",
         suiteFormats: sdJwtFormatsFor(
           orchestrator.getConfig().wallet.wallet_version,

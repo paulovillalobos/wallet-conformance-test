@@ -8,6 +8,7 @@ import { notApplicable } from "@/report/check-notes";
 export const mdocFormats = ["mso_mdoc"];
 
 export type DataModelApplicability =
+  | { applies: false; failure: string }
   | { applies: false; skipNote: string }
   | { applies: true };
 
@@ -169,7 +170,8 @@ export async function parseIssuedCredentials<T>(
 
 /**
  * Applies a data-model suite's decision inside one of its tests: it skips
- * the test unless the suite applies to the configuration under test.
+ * the test unless the suite applies to the configuration under test, and
+ * fails it when the declared format changed during the run.
  *
  * @param applicability - The suite's decision (resolveDataModelApplicability)
  * @param skip - The test context's skip
@@ -179,6 +181,7 @@ export function requireDataModelApplicability(
   skip: (note?: string) => never,
 ): void {
   if (applicability.applies) return;
+  if ("failure" in applicability) throw new Error(applicability.failure);
   skip(applicability.skipNote);
 }
 
@@ -190,10 +193,16 @@ export function requireDataModelApplicability(
  * - another allowed format: its checks are NOT_APPLICABLE;
  * - no format, or one IT-Wallet does not allow: CI_008 fails on it once, and
  *   the suite's checks are NOT_REACHED (their precondition, a valid format,
- *   does not hold) instead of failing one by one.
+ *   does not hold) instead of failing one by one;
+ * - a format other than the one the configuration declared earlier in the
+ *   same run (recordedFormat): the suite's checks fail, so that an Issuer
+ *   whose metadata alternates between formats cannot make both data-model
+ *   suites not applicable.
  *
  * @param options.configurationId - The credential configuration under test
  * @param options.format - Its `format` in credential_configurations_supported
+ * @param options.recordedFormat - The format the run recorded for it first
+ *   (recordSessionDeclaredFormat), if any
  * @param options.suite - Suite name for the reason ("mdoc", "SD-JWT VC")
  * @param options.suiteFormats - The formats the suite checks
  * @param options.walletVersion - The configured wallet_version
@@ -201,11 +210,23 @@ export function requireDataModelApplicability(
 export function resolveDataModelApplicability(options: {
   configurationId: string;
   format: string | undefined;
+  recordedFormat?: string;
   suite: string;
   suiteFormats: string[];
   walletVersion: string;
 }): DataModelApplicability {
-  const { configurationId, format, suite, suiteFormats } = options;
+  const { configurationId, format, recordedFormat, suite, suiteFormats } =
+    options;
+  if (
+    recordedFormat !== undefined &&
+    format !== undefined &&
+    format !== recordedFormat
+  ) {
+    return {
+      applies: false,
+      failure: `The issuer metadata declared format ${recordedFormat} for credential configuration ${configurationId} earlier in this run and ${format} now: format is one JSON string per credential configuration (OpenID4VCI 1.0 §12.2.4) and cannot change within a run`,
+    };
+  }
   const problem = credentialFormatProblem(options);
   if (problem !== undefined || format === undefined) {
     return {

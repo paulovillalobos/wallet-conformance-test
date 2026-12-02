@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { openDb } from "@/report/db";
 import {
   issuanceObservations,
+  recordSessionDeclaredFormat,
   recordSessionOfferedConfigurations,
   recordSessionTarget,
   resolveEntityNameFromEntityConfiguration,
@@ -120,5 +121,23 @@ describe("recordSessionOfferedConfigurations", () => {
       "dc_sd_jwt_mDL",
       "mso_mdoc_mDL",
     ]);
+  });
+});
+
+describe("recordSessionDeclaredFormat", () => {
+  it("keeps the format a configuration declared first in the open issuance run", () => {
+    const db = openDb(":memory:");
+    createSession(db, {
+      entityName: "-",
+      id: "i-formats",
+      phase: "issuance",
+      startedAt: "2026-12-03T00:00:00.000Z",
+      status: "OPEN",
+    });
+
+    expect(recordSessionDeclaredFormat("mdl", "mso_mdoc")).toBe("mso_mdoc");
+    expect(recordSessionDeclaredFormat("mdl", "dc+sd-jwt")).toBe("mso_mdoc");
+    expect(recordSessionDeclaredFormat("pid", "dc+sd-jwt")).toBe("dc+sd-jwt");
+    expect(recordSessionDeclaredFormat("pid", undefined)).toBeUndefined();
   });
 });

@@ -66,6 +66,13 @@ function initSchema(db: DatabaseSync): void {
       name       TEXT NOT NULL,
       PRIMARY KEY (session_id, name)
     );
+
+    CREATE TABLE IF NOT EXISTS declared_formats (
+      session_id       TEXT NOT NULL REFERENCES sessions(id),
+      configuration_id TEXT NOT NULL,
+      format           TEXT NOT NULL,
+      PRIMARY KEY (session_id, configuration_id)
+    );
   `);
   addMissingSessionColumns(db, {
     credential_configuration_ids: "TEXT",
