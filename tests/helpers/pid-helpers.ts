@@ -141,6 +141,11 @@ export interface CredentialTypeResolution {
   problems: string[];
   /** The declared type and the issued ones. */
   types: string[];
+  /**
+   * Why the tool cannot tell whether the PID checks apply (Italian); the
+   * PID checks a non-PID configuration would skip are then not reached.
+   */
+  unresolved: string[];
 }
 
 export type DeclaredCredentialKind = "it-wallet-id" | "other" | "pid";
@@ -151,7 +156,10 @@ export type DeclaredCredentialKind = "it-wallet-id" | "other" | "pid";
  * value set with urn:eudi:pid:it:1" (transitional urn:it-wallet:pid:1), the
  * mdoc PID "MUST use the docType eu.europa.ec.eudi.pid.1";
  * credential-data-model-it-wallet-id.rst: IT-Wallet ID urn:it-wallet:eid:1.
- * IT-Wallet 1.0 names the PID type PersonIdentificationData.
+ * IT-Wallet 1.0 names the PID type PersonIdentificationData. Any EUDI PID
+ * vct (urn:eudi:pid:..., urn:eu.europa.ec.eudi:pid:...) counts as a PID, so
+ * that a PID cannot leave the PID checks by using a vct other than the
+ * Italian one; CI_117 then fails on it.
  *
  * @param type - The vct of the issued credential, else the vct or doctype
  *   the credential configuration declares
@@ -161,7 +169,7 @@ export function credentialKindOf(
 ): DeclaredCredentialKind {
   if (!type) return "other";
   if (
-    /^urn:eudi:pid:it:/.test(type) ||
+    /^urn:(?:eudi|eu\.europa\.ec\.eudi):pid:/.test(type) ||
     /^urn:it-wallet:pid:/.test(type) ||
     /^eu\.europa\.ec\.eudi\.pid\.\d+$/.test(type) ||
     /(?:^|[/:])PersonIdentificationData$/.test(type)
@@ -221,10 +229,13 @@ export function issuedCredentialTypes(
  * PID, IT-Wallet ID or other, from the declared type and the issued ones,
  * so that a PID configuration cannot leave the PID checks out by declaring
  * another type. The tests that use the kind fail when an issued type differs
- * from the declared one, or when a configuration has the PID scope or claims
- * but no PID type (credential-data-model-pid.rst: the SD-JWT VC PID "MUST
- * use the vct claim value set with urn:eudi:pid:it:1", the mdoc PID "MUST
- * use the docType eu.europa.ec.eudi.pid.1").
+ * from the declared one, or when a configuration has the PID scope but no
+ * PID type (credential-data-model-pid.rst: the SD-JWT VC PID "MUST use the
+ * vct claim value set with urn:eudi:pid:it:1", the mdoc PID "MUST use the
+ * docType eu.europa.ec.eudi.pid.1"). A configuration with the PID's
+ * claims but another type is not taken for a PID (an EAA may carry names
+ * and a birth date), but the tool cannot tell either: the PID checks it
+ * would skip are not reached (`unresolved`).
  *
  * @param configurationId - The credential configuration under test
  * @param configuration - credential_configurations_supported[id]
@@ -239,24 +250,33 @@ export function resolveCredentialType(
   const types = [...new Set([...(declared ? [declared] : []), ...issuedTypes])];
   const kinds = types.map(credentialKindOf);
   const pidHint = pidConfigurationHint(configuration);
+  const unresolved =
+    pidHint === "claims" &&
+    !kinds.includes("pid") &&
+    !kinds.includes("it-wallet-id")
+      ? [
+          `non raggiunto: la configurazione ${configurationId} ha gli attributi principali del PID (nome, cognome, data e luogo di nascita, cittadinanze) ma il tipo ${types.join(", ") || "(nessun vct o doctype)"}, che non è quello del PID: lo strumento non può stabilire se il controllo si applica`,
+        ]
+      : [];
   const problems = issuedTypes
     .filter((type) => declared !== undefined && type !== declared)
     .map(
       (type) =>
         `credential configuration ${configurationId} declares ${declared} but the issued credential has ${type}`,
     );
-  if (pidHint && !kinds.includes("pid") && !kinds.includes("it-wallet-id")) {
+  const pidScope = pidHint === "scope";
+  if (pidScope && !kinds.includes("pid") && !kinds.includes("it-wallet-id")) {
     problems.push(
-      `credential configuration ${configurationId} has the PID ${pidHint} but the type ${types.join(", ") || "(none)"}: the SD-JWT VC PID MUST use the vct urn:eudi:pid:it:1 (transitional urn:it-wallet:pid:1), the mdoc PID the docType eu.europa.ec.eudi.pid.1 (IT-Wallet 1.4.7 credential-data-model-pid.rst)`,
+      `credential configuration ${configurationId} has the PID scope but the type ${types.join(", ") || "(none)"}: the SD-JWT VC PID MUST use the vct urn:eudi:pid:it:1 (transitional urn:it-wallet:pid:1), the mdoc PID the docType eu.europa.ec.eudi.pid.1 (IT-Wallet 1.4.7 credential-data-model-pid.rst)`,
     );
   }
   const kind: DeclaredCredentialKind =
-    kinds.includes("pid") || (pidHint && !kinds.includes("it-wallet-id"))
+    kinds.includes("pid") || (pidScope && !kinds.includes("it-wallet-id"))
       ? "pid"
       : kinds.includes("it-wallet-id")
         ? "it-wallet-id"
         : "other";
-  return { kind, problems, types };
+  return { kind, problems, types, unresolved };
 }
 
 const PID_CLAIMS = [
@@ -268,10 +288,36 @@ const PID_CLAIMS = [
 ];
 
 /**
+ * Whether one of the space-separated values of a scope names the PID: its
+ * first or last word, in snake, kebab or camel case and in any case, is
+ * "pid" or PersonIdentificationData (IT-Wallet 1.0): pid, PID_mdoc,
+ * ItWalletPid, dc_sd_jwt_PersonIdentificationData.
+ * credential-issuance-endpoint.rst, scope: "in the case of the PID, it may
+ * be set to pid". "pid" inside a word (pidgeon_pass, student_PIDcard) or
+ * between other words (eaa_pid_derived) does not name the PID; the vct or
+ * doctype decides for those.
+ */
+function isPidScope(scope: string): boolean {
+  return scope
+    .split(/\s+/)
+    .filter(Boolean)
+    .some((value) => {
+      const words = value
+        .replace(/personidentificationdata/gi, "_pid_")
+        .replace(/([a-z\d])([A-Z])/g, "$1_$2")
+        .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+        .split(/[^a-z\d]+/i)
+        .filter(Boolean)
+        .map((word) => word.toLowerCase());
+      return words[0] === "pid" || words.at(-1) === "pid";
+    });
+}
+
+/**
  * "scope" or "claims" when a credential configuration looks like a PID
- * whatever type it declares: the scope names the PID, or its claims include
- * the PID's own mandatory attributes (place of birth and nationalities
- * besides the names and birth date).
+ * whatever type it declares: the scope names the PID (isPidScope), or its
+ * claims include the PID's own mandatory attributes (place of birth and
+ * nationalities besides the names and birth date).
  */
 function pidConfigurationHint(
   configuration: unknown,
@@ -284,10 +330,7 @@ function pidConfigurationHint(
     credential_metadata?: { claims?: unknown };
     scope?: unknown;
   };
-  if (
-    typeof scope === "string" &&
-    /(?:^|[_.:-])(?:pid|PersonIdentificationData)(?:[_.:-]|$)/i.test(scope)
-  ) {
+  if (typeof scope === "string" && isPidScope(scope)) {
     return "scope";
   }
   const names = new Set(

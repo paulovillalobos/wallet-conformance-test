@@ -544,7 +544,7 @@ The state each test that does not run gets:
   - CI_114: the Issuer offers a single credential configuration.
   - CI_121, CI_134, CI_134a, CI_135: the Type Metadata endpoint answers 404 for the credential's `vct` (MAY; any other error status fails).
   - RPR-82: no `response_types_supported` in the Relying Party metadata.
-  - CI_051, CI_117, CI_136 (PID) and CI_009, CI_014 ((Q)EAA): another kind of credential, decided from the `vct` or mdoc `doctype` the configuration declares and the one the Issuer issued (`urn:eudi:pid:it:*`, `urn:it-wallet:pid:*`, `eu.europa.ec.eudi.pid.1`; IT-Wallet ID `urn:it-wallet:eid:*`), not from the configuration id. These tests fail when the issued type differs from the declared one, or when a configuration has the PID scope or claims but no PID type.
+  - CI_051, CI_117, CI_136 (PID) and CI_009, CI_014 ((Q)EAA): another kind of credential, decided from the `vct` or mdoc `doctype` the configuration declares and the one the Issuer issued (any EUDI PID `vct`, `urn:eudi:pid:*` or `urn:eu.europa.ec.eudi:pid:*`, and `urn:it-wallet:pid:*`, `eu.europa.ec.eudi.pid.1`; IT-Wallet ID `urn:it-wallet:eid:*`) and from the PID scope (a scope value whose first or last word, in snake, kebab or camel case and in any case, is `pid` or `PersonIdentificationData`, such as `pid`, `PID_mdoc` or `ItWalletPid`; not `eaa_pid_derived` or `pidgeon_pass`), not from the configuration id or its claims. These tests fail when the issued type differs from the declared one, or when a configuration has the PID scope but no PID type.
   - CI_072: no batch issuance.
   - Requirements another IT-Wallet version does not define.
 - `NOT_REACHED` (blocks):
@@ -554,6 +554,7 @@ The state each test that does not run gets:
   - Checks that need the credential when the Issuer answered with a `transaction_id`.
   - CI_088b, CI_161a: a `notification_id` but no `notification_endpoint`, or no `notification_endpoint` in 1.4.7 (the reason says which).
   - CI_117, CI_136 for an mdoc PID (they read SD-JWT VC only).
+  - CI_051, CI_117, CI_136 for a configuration with the PID's core claims (names, birth date and place, nationalities) but neither a PID type nor the PID scope: the tool cannot tell whether it is a PID.
   - Unhandled errors (`ESECUZIONE`).
 
 Besides the issuance each suite makes in its setup, a full issuance run makes more: when the refresh-token and deferred suites are not configured, each issues one credential to see whether the Issuer issues refresh tokens or defers issuance, and a token-validation test runs a new flow up to the Token Request. Each of these flows authorizes again, so the user logs in at the Issuer (or its IdP) once more, in the browser or headless. An Issuer that limits issuances or logins per user must allow for them.

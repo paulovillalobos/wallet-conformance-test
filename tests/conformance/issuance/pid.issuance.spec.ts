@@ -80,14 +80,16 @@ testConfigs.forEach((testConfig) => {
       kinds: string[],
       scope: string,
     ) => {
-      const { kind, types } = credentialType();
+      const { kind, types, unresolved } = credentialType();
       if (!kinds.includes(kind)) {
         skip(
-          notForCredential(
-            testConfig.credentialConfigurationId,
-            types.join(", ") || undefined,
-            scope,
-          ),
+          unresolved.length > 0
+            ? unresolved.join("; ")
+            : notForCredential(
+                testConfig.credentialConfigurationId,
+                types.join(", ") || undefined,
+                scope,
+              ),
         );
       }
     };

@@ -13,6 +13,13 @@ describe("credentialKindOf", () => {
     expect(credentialKindOf("eu.europa.ec.eudi.pid.1")).toBe("pid");
   });
 
+  it("takes any EUDI PID vct for a PID, not only the Italian one", () => {
+    expect(credentialKindOf("urn:eudi:pid:1")).toBe("pid");
+    expect(credentialKindOf("urn:eudi:pid:de:1")).toBe("pid");
+    expect(credentialKindOf("urn:eu.europa.ec.eudi:pid:1")).toBe("pid");
+    expect(credentialKindOf("urn:eudi:pidx:1")).toBe("other");
+  });
+
   it("recognizes the IT-Wallet ID by its vct", () => {
     expect(credentialKindOf("urn:it-wallet:eid:1")).toBe("it-wallet-id");
   });
@@ -68,30 +75,83 @@ describe("resolveCredentialType", () => {
     ]);
   });
 
-  it("takes a configuration with the PID scope or claims for a PID and fails a non-PID vct", () => {
+  it("takes a configuration with the PID scope for a PID and fails a non-PID vct", () => {
     const byScope = resolveCredentialType(
       "identity",
       { scope: "PersonIdentificationData", vct: "urn:example:identity:1" },
       ["urn:example:identity:1"],
     );
-    const byClaims = resolveCredentialType("identity", {
-      credential_metadata: {
-        claims: [
-          "given_name",
-          "family_name",
-          "birthdate",
-          "place_of_birth",
-          "nationalities",
-        ].map((name) => ({ path: [name] })),
-      },
-      vct: "urn:example:identity:1",
-    });
 
-    for (const resolution of [byScope, byClaims]) {
-      expect(resolution.kind).toBe("pid");
-      expect(resolution.problems).toHaveLength(1);
-      expect(resolution.problems[0]).toContain("urn:eudi:pid:it:1");
+    expect(byScope.kind).toBe("pid");
+    expect(byScope.problems).toHaveLength(1);
+    expect(byScope.problems[0]).toContain("urn:eudi:pid:it:1");
+  });
+
+  it("recognizes the PID scope by the word pid at either end of a scope value", () => {
+    for (const scope of [
+      "pid",
+      "PID_mdoc",
+      "pid-sd-jwt",
+      "it_wallet_Pid",
+      "ItWalletPid",
+      "openid pid",
+      "PersonIdentificationData",
+      "dc_sd_jwt_PersonIdentificationData",
+      "PersonIdentificationDataSdJwt",
+    ]) {
+      expect([
+        scope,
+        resolveCredentialType(scope, { scope, vct: "urn:example:id:1" }).kind,
+      ]).toEqual([scope, "pid"]);
     }
+  });
+
+  it("does not take pid inside a word or between other words for the PID scope", () => {
+    for (const scope of [
+      "eaa_pid_derived",
+      "student_PIDcard",
+      "pidgeon_pass",
+      "rapid_test_result",
+      "pidsdjwt",
+    ]) {
+      expect([
+        scope,
+        resolveCredentialType(scope, { scope, vct: "urn:example:id:1" }),
+      ]).toEqual([
+        scope,
+        {
+          kind: "other",
+          problems: [],
+          types: ["urn:example:id:1"],
+          unresolved: [],
+        },
+      ]);
+    }
+  });
+
+  it("does not take an EAA with the PID's claims and no PID scope or type for a PID, and leaves the PID checks unresolved", () => {
+    const byClaims = resolveCredentialType(
+      "identity",
+      {
+        credential_metadata: {
+          claims: [
+            "given_name",
+            "family_name",
+            "birthdate",
+            "place_of_birth",
+            "nationalities",
+          ].map((name) => ({ path: [name] })),
+        },
+        vct: "urn:example:identity:1",
+      },
+      ["urn:example:identity:1"],
+    );
+
+    expect(byClaims.kind).toBe("other");
+    expect(byClaims.problems).toEqual([]);
+    expect(byClaims.unresolved).toEqual([
+      "non raggiunto: la configurazione identity ha gli attributi principali del PID (nome, cognome, data e luogo di nascita, cittadinanze) ma il tipo urn:example:identity:1, che non è quello del PID: lo strumento non può stabilire se il controllo si applica",
+    ]);
   });
 
   it("leaves a consistent (Q)EAA and the IT-Wallet ID as they are", () => {
@@ -105,6 +165,7 @@ describe("resolveCredentialType", () => {
       kind: "other",
       problems: [],
       types: ["https://issuer.example/course"],
+      unresolved: [],
     });
     expect(
       resolveCredentialType(
