@@ -1,19 +1,18 @@
 import * as x509 from "@peculiar/x509";
-import { randomBytes } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { createPrivateKey, randomBytes, X509Certificate } from "node:crypto";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { CertificateExpiredError } from "@/errors";
 import { KeyPair } from "@/types";
 
 import { createKeys } from "./jwk";
-import { CLOCK_SKEW_TOLERANCE_MS, ensureDir, VALIDITY_MS } from "./utils";
+import {
+  CLOCK_SKEW_TOLERANCE_MS,
+  ensureDir,
+  saveFile,
+  VALIDITY_MS,
+} from "./utils";
 
 const SIGNING_ALGORITHM = {
   hash: "SHA-256",
@@ -91,18 +90,10 @@ export async function createAndSaveCertificateWithKey(
   const certPath = path.resolve(path.join(dir, `${baseName}.cert.pem`));
   const keyPath = path.resolve(path.join(dir, `${baseName}.key.pem`));
 
-  const keyPair = await createKeys();
-  const cert = await createCertificate(keyPair, subject, extraExtensions);
-  const certPem = cert.toString("pem");
-
-  const privateKey = await crypto.subtle.importKey(
-    "jwk",
-    toCryptoJwk(keyPair.privateKey),
-    SIGNING_ALGORITHM,
-    true,
-    ["sign"],
+  const { certPem, keyPem } = await createCertificateWithKey(
+    subject,
+    extraExtensions,
   );
-  const keyPem = await privateKeyToPem(privateKey);
 
   writeFileSync(certPath, certPem);
   writeFileSync(keyPath, keyPem, { mode: 0o600 });
@@ -334,11 +325,14 @@ export async function loadCertificate(
 
 /**
  * Loads an existing cert/key pair from `dir` if one is present, otherwise
- * creates a new one via {@link createAndSaveCertificateWithKey}.
+ * creates a new one.
  *
  * File discovery: looks for `${baseName}.cert.pem` and `${baseName}.key.pem` in `dir`.
- * Falls through to creation if the directory is absent, those files are missing,
- * or either file cannot be read.
+ * Falls through to creation if those files are missing, cannot be read, do
+ * not belong together or the certificate has expired. Callers that run at the
+ * same time (the local servers, test workers) get the same pair: the new key
+ * file is linked into place only if none exists, and its certificate follows;
+ * a caller that finds a key file there reads that pair instead.
  *
  * @param dir Directory to search or write files into.
  * @param baseName Base filename (without extension) for the cert and key files.
@@ -357,31 +351,32 @@ export async function loadOrCreateCertificateWithKey(
   keyPath: string;
   keyPem: string;
 }> {
-  const dirCreated = ensureDir(dir);
+  ensureDir(dir);
+  const certPath = path.resolve(path.join(dir, `${baseName}.cert.pem`));
+  const keyPath = path.resolve(path.join(dir, `${baseName}.key.pem`));
 
-  if (!dirCreated) {
-    const certPath = path.resolve(path.join(dir, `${baseName}.cert.pem`));
-    const keyPath = path.resolve(path.join(dir, `${baseName}.key.pem`));
-    if (existsSync(certPath) && existsSync(keyPath)) {
-      const certPem = readFileSync(certPath, "utf-8");
-      const keyPem = readFileSync(keyPath, "utf-8");
-
-      const cert = new x509.X509Certificate(certPem);
-      if (hasX509CertificateExpired(cert)) {
-        rmSync(certPath);
-        rmSync(keyPath);
-      } else {
-        return { certPath, certPem, keyPath, keyPem };
-      }
-    }
+  const saved = readCertificateWithKey(certPath, keyPath);
+  if (saved && !saved.expired) return { certPath, keyPath, ...saved.pems };
+  if (saved) {
+    rmSync(certPath, { force: true });
+    rmSync(keyPath, { force: true });
   }
 
-  return createAndSaveCertificateWithKey(
-    dir,
-    baseName,
-    subject,
-    extraExtensions,
-  );
+  const created = await createCertificateWithKey(subject, extraExtensions);
+  if (saveFile(keyPath, created.keyPem, { exclusive: true, mode: 0o600 })) {
+    saveFile(certPath, created.certPem);
+    return { certPath, keyPath, ...created };
+  }
+  // Another caller saved its key first and writes the certificate next.
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const winner = readCertificateWithKey(certPath, keyPath);
+    if (winner && !winner.expired) return { certPath, keyPath, ...winner.pems };
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  // a key file without its certificate: replace both
+  saveFile(keyPath, created.keyPem, { mode: 0o600 });
+  saveFile(certPath, created.certPem);
+  return { certPath, keyPath, ...created };
 }
 
 /**
@@ -395,6 +390,26 @@ export function pemToBase64Der(pem: string): string {
     .replaceAll("-----END CERTIFICATE-----", "")
     .replace(/\s+/g, "")
     .trim();
+}
+
+async function createCertificateWithKey(
+  subject: string,
+  extraExtensions: x509.Extension[],
+): Promise<{ certPem: string; keyPem: string }> {
+  const keyPair = await createKeys();
+  const cert = await createCertificate(keyPair, subject, extraExtensions);
+
+  const privateKey = await crypto.subtle.importKey(
+    "jwk",
+    toCryptoJwk(keyPair.privateKey),
+    SIGNING_ALGORITHM,
+    true,
+    ["sign"],
+  );
+  return {
+    certPem: cert.toString("pem"),
+    keyPem: await privateKeyToPem(privateKey),
+  };
 }
 
 /**
@@ -412,4 +427,24 @@ async function privateKeyToPem(key: CryptoKey): Promise<string> {
   }
   const lines = chunks.join("\n");
   return `-----BEGIN PRIVATE KEY-----\n${lines}\n-----END PRIVATE KEY-----\n`;
+}
+
+// The saved pair, or undefined when a file is missing or unreadable or the
+// key does not belong to the certificate.
+function readCertificateWithKey(
+  certPath: string,
+  keyPath: string,
+): undefined | { expired: boolean; pems: { certPem: string; keyPem: string } } {
+  try {
+    const certPem = readFileSync(certPath, "utf-8");
+    const keyPem = readFileSync(keyPath, "utf-8");
+    if (!new X509Certificate(certPem).checkPrivateKey(createPrivateKey(keyPem)))
+      return undefined;
+    return {
+      expired: hasX509CertificateExpired(new x509.X509Certificate(certPem)),
+      pems: { certPem, keyPem },
+    };
+  } catch {
+    return undefined;
+  }
 }

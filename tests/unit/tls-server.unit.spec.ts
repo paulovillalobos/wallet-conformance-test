@@ -1,6 +1,16 @@
 import { addSecondsToDate } from "@pagopa/io-wallet-utils";
 import * as x509 from "@peculiar/x509";
-import { existsSync, rmSync } from "node:fs";
+import { createPrivateKey, X509Certificate } from "node:crypto";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { loadOrCreateCertificateWithKey } from "@/logic";
@@ -35,6 +45,68 @@ describe("Load server certificate test", async () => {
       decoded.subject,
       "certificate subject should match the passed subject",
     ).toBe("CN=test_subject");
+  });
+
+  it("gives every concurrent caller the certificate and key that are saved", async () => {
+    // The local servers and the test workers load the server certificate at
+    // the same time on a fresh ./data.
+    const directory = mkdtempSync(path.join(tmpdir(), "wct-tls-"));
+
+    try {
+      const pairs = await Promise.all(
+        Array.from({ length: 8 }, () =>
+          loadOrCreateCertificateWithKey(directory, certName, "CN=test"),
+        ),
+      );
+
+      const certPem = readFileSync(
+        path.join(directory, `${certName}.cert.pem`),
+        "utf-8",
+      );
+      const keyPem = readFileSync(
+        path.join(directory, `${certName}.key.pem`),
+        "utf-8",
+      );
+      for (const pair of pairs) {
+        expect(pair.certPem).toBe(certPem);
+        expect(pair.keyPem).toBe(keyPem);
+      }
+      expect(
+        new X509Certificate(certPem).checkPrivateKey(createPrivateKey(keyPem)),
+      ).toBe(true);
+      expect(readdirSync(directory).sort()).toEqual([
+        `${certName}.cert.pem`,
+        `${certName}.key.pem`,
+      ]);
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
+
+  it("replaces a key file that has no certificate with it", async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "wct-tls-"));
+
+    try {
+      writeFileSync(path.join(directory, `${certName}.key.pem`), "not a key");
+
+      const { certPem, keyPem } = await loadOrCreateCertificateWithKey(
+        directory,
+        certName,
+        "CN=test",
+      );
+
+      expect(
+        readFileSync(path.join(directory, `${certName}.key.pem`), "utf-8"),
+      ).toBe(keyPem);
+      expect(
+        readFileSync(path.join(directory, `${certName}.cert.pem`), "utf-8"),
+      ).toBe(certPem);
+      expect(
+        new X509Certificate(certPem).checkPrivateKey(createPrivateKey(keyPem)),
+      ).toBe(true);
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
   });
 
   it("should regenerate the certificate once it's expired", async () => {

@@ -7,7 +7,15 @@ import {
 } from "@pagopa/io-wallet-utils";
 import * as x509 from "@peculiar/x509";
 import { BinaryLike, createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "path";
 
 import { MissingFieldError } from "@/errors";
@@ -17,8 +25,8 @@ import { LOCAL_TA_HOST } from "@/trust-anchor/trust-anchor-resolver";
 import { Config, FetchWithRetriesResponse, KeyPair } from "@/types";
 
 import {
-  createAndSaveKeys,
-  createAndSaveKeysWithX5C,
+  createCertificate,
+  createKeys,
   loadOrCreateCertificateWithKey,
 } from ".";
 import { createVerifyJwtCallback, verifyJwt } from "./jwt";
@@ -249,7 +257,10 @@ export function ensureDir(dirPath: string): boolean {
 }
 
 /**
- * Loads or generates JWKS saving it to a file.
+ * Loads or generates JWKS saving it to a file. Callers that run at the same
+ * time (test workers, the local servers) get the same key pair: a new one is
+ * linked into place only if no file exists yet, and a caller that finds one
+ * there reads it instead of overwriting it.
  * @param jwksPath The directory path where JWKS files are stored.
  * @param filename The name of the JWKS file to load or create.
  * @returns A promise that resolves to the loaded or generated KeyPair.
@@ -258,22 +269,17 @@ export async function loadJwks(
   jwksPath: string,
   filename: string,
 ): Promise<KeyPair> {
-  const dirCreated = ensureDir(jwksPath);
-
-  if (!dirCreated) {
-    try {
-      const jwksData = readFileSync(`${jwksPath}/${filename}`, "utf-8");
-      return JSON.parse(jwksData) as KeyPair;
-    } catch {
-      /* fall through to generate */
-    }
-  }
-
-  return await createAndSaveKeys(`${jwksPath}/${filename}`);
+  ensureDir(jwksPath);
+  const filePath = `${jwksPath}/${filename}`;
+  return (
+    readKeyPairFile(filePath) ?? saveKeyPairOnce(filePath, await createKeys())
+  );
 }
 
 /**
  * Loads or generates JWKS with a self-signed X.509 certificate, saving it to a file.
+ * Concurrent callers get the same key pair, as with {@link loadJwks}; only the
+ * caller whose key pair is saved writes the certificate file.
  * @param jwksPath The directory path where JWKS files are stored.
  * @param filename The name of the JWKS file to load or create.
  * @returns A promise that resolves to the loaded or generated KeyPair.
@@ -284,24 +290,49 @@ export async function loadJwksWithX5C(
   caCertPath: string,
   caSubject: string,
 ): Promise<KeyPair> {
-  const jwksDirCreated = ensureDir(jwksPath);
-  const caCertDirCreated = ensureDir(caCertPath);
+  ensureDir(jwksPath);
+  ensureDir(caCertPath);
+  const filePath = `${jwksPath}/${filename}`;
+  const saved = readKeyPairFile(filePath);
+  if (saved) return saved;
 
-  if (!jwksDirCreated && !caCertDirCreated) {
-    try {
-      const jwksData = readFileSync(`${jwksPath}/${filename}`, "utf-8");
-      return JSON.parse(jwksData) as KeyPair;
-    } catch {
-      /* fall through to generate */
-    }
+  const keyPair = await createKeys();
+  const certificate = await createCertificate(keyPair, caSubject);
+  keyPair.publicKey.x5c = [Buffer.from(certificate.rawData).toString("base64")];
+  const kept = saveKeyPairOnce(filePath, keyPair);
+  if (kept === keyPair) {
+    saveFile(
+      `${caCertPath}/${buildCertPath(filename)}`,
+      certificate.toString("pem"),
+    );
   }
+  return kept;
+}
 
-  return await createAndSaveKeysWithX5C(
-    filename,
-    jwksPath,
-    caCertPath,
-    caSubject,
-  );
+/**
+ * Writes `data` to `filePath` through a temporary file, so a reader never sees
+ * it partly written. With `exclusive` the file is linked into place only if
+ * none exists yet; the result says whether this call saved it.
+ */
+export function saveFile(
+  filePath: string,
+  data: string,
+  { exclusive = false, mode }: { exclusive?: boolean; mode?: number } = {},
+): boolean {
+  const temporaryPath = `${filePath}.${randomBytes(8).toString("hex")}.tmp`;
+  writeFileSync(temporaryPath, data, { mode });
+  try {
+    if (exclusive) linkSync(temporaryPath, filePath);
+    else renameSync(temporaryPath, filePath);
+    return true;
+  } catch (error) {
+    if (exclusive && (error as NodeJS.ErrnoException).code === "EEXIST") {
+      return false;
+    }
+    throw error;
+  } finally {
+    rmSync(temporaryPath, { force: true });
+  }
 }
 
 /**
@@ -443,4 +474,24 @@ export function uriMatchesDeclaredBasePaths(
       return false;
     }
   });
+}
+
+function readKeyPairFile(filePath: string): KeyPair | undefined {
+  try {
+    return JSON.parse(readFileSync(filePath, "utf-8")) as KeyPair;
+  } catch {
+    return undefined;
+  }
+}
+
+// Saves keyPair unless another caller saved one first, and returns the key
+// pair on disk.
+function saveKeyPairOnce(filePath: string, keyPair: KeyPair): KeyPair {
+  const data = JSON.stringify(keyPair);
+  if (saveFile(filePath, data, { exclusive: true })) return keyPair;
+  const winner = readKeyPairFile(filePath);
+  if (winner) return winner;
+  // not a key pair: replace it, as before
+  saveFile(filePath, data);
+  return keyPair;
 }
