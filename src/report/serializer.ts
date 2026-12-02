@@ -86,10 +86,18 @@ function toSuite(name: string, checks: ConformanceCheck[]): VitestTestSuite {
     (check) => ({
       ancestorTitles: [name],
       duration: 0,
+      // An ERROR check never ran because its suite setup failed on the target;
+      // like a FAIL it fails the run (src/report/verdict.ts), so it is a failed
+      // assertion carrying the setup failure. Every other state is pending.
       failureMessages:
         check.result === "FAIL"
           ? [check.errorMessage ?? `Requirement ${check.requirementId} failed`]
-          : [],
+          : check.result === "ERROR"
+            ? [
+                check.errorMessage ??
+                  `Requirement ${check.requirementId} could not run: suite setup failed`,
+              ]
+            : [],
       fullName: `${name} ${check.requirementId} ${check.description}`,
       location: {
         column: 0,
@@ -101,7 +109,7 @@ function toSuite(name: string, checks: ConformanceCheck[]): VitestTestSuite {
       status:
         check.result === "PASS"
           ? "passed"
-          : check.result === "FAIL"
+          : check.result === "FAIL" || check.result === "ERROR"
             ? "failed"
             : "pending",
       title: check.description,

@@ -29,6 +29,7 @@ import {
   partialCallbacksWithTrustAnchorUrls,
 } from "@/logic/utils";
 import { buildVpToken } from "@/logic/vpToken";
+import { ToolError } from "@/orchestrator/errors";
 import { AttestationResponse, CredentialWithKey } from "@/types";
 
 import type { IssuanceResponseMode } from "./pushed-authorization-request-step";
@@ -507,6 +508,11 @@ async function clickAndWaitForNavigation(
   ]);
 }
 
+const usernameSelector =
+  'input#id_username, input[name="username"], input[type="text"]';
+const passwordSelector =
+  'input#id_password, input[name="password"], input[type="password"]';
+
 async function completeAuthorizeHeadless({
   acceptInsecureCerts,
   authorizeUrl,
@@ -535,14 +541,21 @@ async function completeAuthorizeHeadless({
     process.env.PUPPETEER_EXECUTABLE_PATH ||
     process.env.CHROME_PATH ||
     undefined;
-  const browser = await puppeteer.default.launch({
-    acceptInsecureCerts,
-    // The browser loads pages of the issuer and IdP under test, so Chromium
-    // always keeps its sandbox.
-    args: ["--disable-dev-shm-usage"],
-    ...(executablePath ? { executablePath } : {}),
-    headless: true,
-  });
+  const browser = await puppeteer.default
+    .launch({
+      acceptInsecureCerts,
+      // The browser loads pages of the issuer and IdP under test, so Chromium
+      // always keeps its sandbox.
+      args: ["--disable-dev-shm-usage"],
+      ...(executablePath ? { executablePath } : {}),
+      headless: true,
+    })
+    .catch((error: unknown) => {
+      throw new ToolError(
+        `Chromium did not start for the headless authorization: ${error instanceof Error ? error.message : String(error)}`,
+        "CHROMIUM_LAUNCH_FAILED",
+      );
+    });
 
   try {
     const page = await browser.newPage();
@@ -551,6 +564,7 @@ async function completeAuthorizeHeadless({
 
     const deadline = Date.now() + timeoutMs;
     let lastActionAt = 0;
+    let loginSubmitted = false;
     while (Date.now() < deadline && !signal.aborted) {
       const currentUrl = page.url();
       log.debug(`Headless authorize at: ${currentUrl}`);
@@ -560,10 +574,6 @@ async function completeAuthorizeHeadless({
         return;
       }
 
-      const usernameSelector =
-        'input#id_username, input[name="username"], input[type="text"]';
-      const passwordSelector =
-        'input#id_password, input[name="password"], input[type="password"]';
       const usernameInput = await page.$(usernameSelector);
       const passwordInput = await page.$(passwordSelector);
       if (usernameInput && passwordInput) {
@@ -603,6 +613,7 @@ async function completeAuthorizeHeadless({
             .catch(() => undefined);
         }
         lastActionAt = Date.now();
+        loginSubmitted = true;
         continue;
       }
 
@@ -660,12 +671,30 @@ async function completeAuthorizeHeadless({
       return;
     }
 
-    throw new Error(
-      `Headless authorize timed out after ${timeoutMs}ms at ${page.url()}`,
-    );
+    throw await headlessTimeoutError(page, timeoutMs, loginSubmitted);
   } finally {
     await browser.close();
   }
+}
+
+/**
+ * A timeout still at the IdP login form after the tool submitted it is a
+ * credentials problem of the run (ToolError), not of the issuer.
+ */
+async function headlessTimeoutError(
+  page: Page,
+  timeoutMs: number,
+  loginSubmitted: boolean,
+): Promise<Error> {
+  if (loginSubmitted && (await page.$(passwordSelector))) {
+    return new ToolError(
+      `Headless authorize is still at the IdP login form after ${timeoutMs}ms (${page.url()}): set CONFIG_IDP_USERNAME and CONFIG_IDP_PASSWORD for this IdP${process.env.CONFIG_IDP_PASSWORD ? "" : " (unset, the demo password was used)"}`,
+      "IDP_LOGIN_FAILED",
+    );
+  }
+  return new Error(
+    `Headless authorize timed out after ${timeoutMs}ms at ${page.url()}`,
+  );
 }
 
 /**

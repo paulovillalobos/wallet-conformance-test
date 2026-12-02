@@ -60,3 +60,21 @@ describe("startCallbackServer", () => {
     await expect(canBind(port)).resolves.toBe(true);
   });
 });
+
+describe("startCallbackServer on a busy port", () => {
+  it("rejects with a ToolError, a problem of the run and not of the issuer", async () => {
+    const port = await getFreePort();
+    const blocker = net.createServer();
+    await new Promise<void>((resolve) =>
+      blocker.listen(port, "127.0.0.1", resolve),
+    );
+    try {
+      await expect(startCallbackServer(port, 2000)).rejects.toMatchObject({
+        code: "CALLBACK_PORT_UNAVAILABLE",
+        name: "ToolError",
+      });
+    } finally {
+      await new Promise((resolve) => blocker.close(resolve));
+    }
+  });
+});

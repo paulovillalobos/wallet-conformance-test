@@ -201,6 +201,17 @@ describe("loadConfigWithHierarchy – environment overrides", () => {
     );
   });
 
+  it("throws a ToolError for an invalid configuration, so a run reports it as a tool limitation", () => {
+    process.env.CONFIG_WALLET_VERSION = "INVALID_VERSION";
+
+    expect(() => loadConfigWithHierarchy(null, DEFAULT_INI)).toThrow(
+      expect.objectContaining({
+        code: "CONFIGURATION_INVALID",
+        name: "ToolError",
+      }),
+    );
+  });
+
   it("should map transaction_id from CONFIG_TRANSACTION_ID environment variable", () => {
     process.env.CONFIG_TRANSACTION_ID = "deferred-txn-42";
 
@@ -412,6 +423,13 @@ describe("loadConfigWithHierarchy – defaults", () => {
     expect(loadConfigWithHierarchy({}, DEFAULT_INI).trust_anchor.verify).toBe(
       false,
     );
+  });
+
+  it("leaves tests_dir unset, so the packaged suites run, unless it is configured", () => {
+    const config = loadConfigWithHierarchy({}, DEFAULT_INI);
+
+    expect(config.issuance.tests_dir).toBeUndefined();
+    expect(config.presentation.tests_dir).toBeUndefined();
   });
 
   it("uses the Cross Device Flow by default (presentation.flow_type)", () => {

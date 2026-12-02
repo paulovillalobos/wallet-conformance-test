@@ -143,3 +143,16 @@ export class StepOutputError extends OrchestratorError {
     this.missingField = missingField;
   }
 }
+
+/**
+ * A failure of this tool or of the operator's setup, not of the target:
+ * Chromium does not start, the callback port is taken, the IdP login of the
+ * headless authorization does not go through, the configuration is invalid.
+ * The report stores the checks it stops as NOT_REACHED.
+ */
+export class ToolError extends OrchestratorError {
+  constructor(message: string, code: string) {
+    super(message, code);
+    this.name = "ToolError";
+  }
+}

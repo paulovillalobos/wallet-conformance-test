@@ -1,6 +1,21 @@
 import type { ComplianceTier } from "@/report/template/types";
+import type { ResultCounts } from "@/report/verdict";
 
-import { Phase } from "../types";
+import { assessedCount, failedCount, isCompleteRun } from "@/report/verdict";
+
+import { ConformanceCheck, ConformanceSession, Phase } from "../types";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+export interface Verdict {
+  /**
+   * Passed share of PASS + FAIL + ERROR checks (an ERROR counts as failed),
+   * floored; undefined when there is none.
+   */
+  compliancePct: number | undefined;
+  complianceTier: ComplianceTier;
+  statusLabel: string;
+}
 
 // ─── String escaping ──────────────────────────────────────────────────────────
 
@@ -48,10 +63,23 @@ export function formatGeneratedAt(iso: string): string {
 
 // ─── Compliance resolvers ─────────────────────────────────────────────────────
 
-export function resolveComplianceTier(pct: number): ComplianceTier {
-  if (pct === 100) return "passed";
-  if (pct < 50) return "failed";
-  return "partial";
+/**
+ * Distinct causes of the run's ERROR checks (the suite setup failure each one
+ * records), for the executive summary.
+ */
+export function resolveErrorCauses(
+  checks: Pick<ConformanceCheck, "errorMessage" | "result">[],
+): string[] {
+  const causes = checks
+    .filter((c) => c.result === "ERROR")
+    .map(
+      (c) =>
+        c.errorMessage?.replace(
+          /^(?:preparazione della suite non riuscita|suite setup failed): /,
+          "",
+        ) || "causa non registrata",
+    );
+  return [...new Set(causes)];
 }
 
 /**
@@ -71,8 +99,59 @@ export function resolveProfile(phase: Phase): string {
   throw new Error(`Unknown phase: ${phase}`);
 }
 
-export function resolveTierLabel(tier: ComplianceTier): string {
-  if (tier === "passed") return "Conformità Completa";
-  if (tier === "failed") return "Bassa Conformità";
-  return "Conformità Parziale";
+/**
+ * Italian label of the session status the reporter stores in English.
+ */
+export function resolveSessionStatusLabel(
+  status: ConformanceSession["status"],
+): string {
+  const labels: Record<ConformanceSession["status"], string> = {
+    FAILED: "Non superata",
+    INCOMPLETE: "Incompleta",
+    OPEN: "In corso",
+    PASSED: "Superata",
+  };
+  return labels[status];
+}
+
+/**
+ * Overall verdict of a run (states as in src/report/verdict.ts). The rate is
+ * PASS / (PASS + FAIL + ERROR), floored. Tiers, first match wins: any FAIL or
+ * ERROR "Non Conforme"; a run still open or partial "Verifica Parziale";
+ * complete "Conformità Completa"; otherwise "Verifica Incompleta".
+ */
+export function resolveVerdict(
+  counts: ResultCounts,
+  run: { open?: boolean; partialSelection?: boolean } = {},
+): Verdict {
+  const assessed = assessedCount(counts);
+  const compliancePct =
+    assessed === 0 ? undefined : Math.floor((counts.pass / assessed) * 100);
+
+  if (failedCount(counts) > 0) {
+    return {
+      compliancePct,
+      complianceTier: "failed",
+      statusLabel: "Non Conforme",
+    };
+  }
+  if (run.open || run.partialSelection) {
+    return {
+      compliancePct,
+      complianceTier: "partial",
+      statusLabel: "Verifica Parziale",
+    };
+  }
+  if (isCompleteRun(counts)) {
+    return {
+      compliancePct,
+      complianceTier: "passed",
+      statusLabel: "Conformità Completa",
+    };
+  }
+  return {
+    compliancePct,
+    complianceTier: "partial",
+    statusLabel: "Verifica Incompleta",
+  };
 }

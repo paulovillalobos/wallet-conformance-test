@@ -1,13 +1,22 @@
 import type { ComplianceTier } from "@/report/template/types";
-import type { ConformanceCheck } from "@/report/types";
+import type { ConformanceCheck, ConformanceSession } from "@/report/types";
 
-import { escapeHtml } from "@/report/template/helpers";
+import {
+  escapeHtml,
+  resolveSessionStatusLabel,
+} from "@/report/template/helpers";
 
-// ─── Compliance banner ───────────────────────────────────────────────────────
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 interface ComplianceBannerData {
-  compliancePct: number;
+  compliancePct: number | undefined;
   complianceTier: ComplianceTier;
+  errorCount: number;
+  notApplicableCount: number;
+  notConfiguredCount: number;
+  notReachedCount: number;
+  selection: string | undefined;
+  sessionStatus: ConformanceSession["status"];
   statusLabel: string;
 }
 
@@ -19,13 +28,13 @@ interface DetailsGridData {
   specVersion: string;
 }
 
-// ─── Footer ───────────────────────────────────────────────────────────────────
-
 interface FooterData {
   generatedAt: string;
   reportId: string;
   sessionId?: string;
 }
+
+// ─── Check card ───────────────────────────────────────────────────────────────
 
 export function renderCheckCard(check: ConformanceCheck): string {
   const { description, errorMessage, requirementId, result } = check;
@@ -78,7 +87,86 @@ export function renderCheckCard(check: ConformanceCheck): string {
       </article>`;
   }
 
-  // NOT_REACHED → partial / yellow
+  if (result === "ERROR") {
+    const problemText = escapeHtml(
+      errorMessage ?? "La preparazione del test non è riuscita.",
+    );
+    return `
+      <article class="check-card fail">
+        <div class="check-main">
+          <svg class="status-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M10.3 3.5h3.4L22 18.5 20.2 21H3.8L2 18.5 10.3 3.5Z" fill="#7F1D1D"/>
+            <path d="M12 8v5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="12" cy="17" r="1.2" fill="#fff"/>
+          </svg>
+          <div>
+            <div class="check-line">
+              <span class="code">${escapeHtml(requirementId)}</span>
+              <span class="check-title">${escapeHtml(description)}</span>
+            </div>
+          </div>
+          <span class="badge fail-badge">ERRORE</span>
+        </div>
+        <div class="detail-stack">
+          <div class="detail-box">
+            <span class="detail-label">Errore nella preparazione del test causato dalla risposta della soluzione sotto verifica (il controllo non è stato eseguito e conta come fallito):</span>
+            <p class="detail-text">${problemText}</p>
+          </div>
+        </div>
+      </article>`;
+  }
+
+  if (result === "NOT_CONFIGURED") {
+    return `
+    <article class="check-card neutral">
+      <div class="check-main">
+        <svg class="status-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="11" fill="#64748B"/>
+          <path d="M7.5 12h9" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <div class="check-line">
+            <span class="code">${escapeHtml(requirementId)}</span>
+            <span class="check-title">${escapeHtml(description)}</span>
+          </div>
+        </div>
+        <span class="badge neutral-badge">NON CONFIGURATO</span>
+      </div>
+      <div class="detail-stack">
+        <div class="detail-box">
+          <span class="detail-label">Motivo (controllo richiesto, disabilitato dalla configurazione di questa esecuzione; impedisce la conformità completa):</span>
+          <p class="detail-text">${escapeHtml(errorMessage ?? "Il controllo non è stato abilitato in questa esecuzione.")}</p>
+        </div>
+      </div>
+    </article>`;
+  }
+
+  if (result === "NOT_APPLICABLE") {
+    return `
+    <article class="check-card neutral">
+      <div class="check-main">
+        <svg class="status-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="11" fill="#64748B"/>
+          <path d="M7.5 12h9" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <div class="check-line">
+            <span class="code">${escapeHtml(requirementId)}</span>
+            <span class="check-title">${escapeHtml(description)}</span>
+          </div>
+        </div>
+        <span class="badge neutral-badge">NON APPLICABILE</span>
+      </div>
+      <div class="detail-stack">
+        <div class="detail-box">
+          <span class="detail-label">Motivo (funzionalità OPZIONALE non usata dalla soluzione sotto verifica; non impedisce la conformità completa):</span>
+          <p class="detail-text">${escapeHtml(errorMessage ?? "Il controllo non si applica a questa configurazione.")}</p>
+        </div>
+      </div>
+    </article>`;
+  }
+
+  // NOT_REACHED → not reached / yellow
   return `
     <article class="check-card partial">
       <div class="check-main">
@@ -93,38 +181,93 @@ export function renderCheckCard(check: ConformanceCheck): string {
             <span class="check-title">${escapeHtml(description)}</span>
           </div>
         </div>
-        <span class="badge partial-badge">PARZIALE</span>
+        <span class="badge partial-badge">NON RAGGIUNTO</span>
       </div>
       <div class="detail-stack">
         <div class="detail-box">
-          <span class="detail-label">Motivo:</span>
-          <p class="detail-text">Il controllo non è stato raggiunto durante l'esecuzione del flusso di conformità.</p>
+          <span class="detail-label">Motivo (precondizione non verificata o limite dello strumento o della configurazione; impedisce la conformità completa):</span>
+          <p class="detail-text">${escapeHtml(errorMessage ?? "Il controllo non è stato raggiunto durante l'esecuzione del flusso di conformità.")}</p>
         </div>
       </div>
     </article>`;
 }
 
-// ─── Print tab bar ───────────────────────────────────────────────────────────
+// ─── Compliance banner ────────────────────────────────────────────────────────
 
 export function renderComplianceBanner({
   compliancePct,
   complianceTier,
+  errorCount,
+  notApplicableCount,
+  notConfiguredCount,
+  notReachedCount,
+  selection,
+  sessionStatus,
   statusLabel,
 }: ComplianceBannerData): string {
+  const counted = (n: number, one: string, many: string) =>
+    n === 1 ? `1 ${one}` : `${n} ${many}`;
+  const notes = [
+    errorCount > 0
+      ? counted(
+          errorCount,
+          "controllo in errore nella preparazione del test (conta come fallito)",
+          "controlli in errore nella preparazione del test (contano come falliti)",
+        )
+      : undefined,
+    notReachedCount > 0
+      ? counted(
+          notReachedCount,
+          "controllo non raggiunto",
+          "controlli non raggiunti",
+        )
+      : undefined,
+    notConfiguredCount > 0
+      ? counted(
+          notConfiguredCount,
+          "controllo non configurato",
+          "controlli non configurati",
+        )
+      : undefined,
+    notApplicableCount > 0
+      ? counted(
+          notApplicableCount,
+          "controllo non applicabile",
+          "controlli non applicabili",
+        )
+      : undefined,
+    sessionStatus === "OPEN"
+      ? "Verifica Parziale: esecuzione non terminata (la sessione è ancora aperta: esecuzione interrotta o rapporto creato durante l'esecuzione)"
+      : undefined,
+    selection === undefined
+      ? undefined
+      : `Verifica Parziale: ${escapeHtml(selection)}`,
+  ].filter((note): note is string => note !== undefined);
+  const bannerNote = [
+    `Stato della sessione: ${escapeHtml(resolveSessionStatusLabel(sessionStatus))}`,
+    ...notes,
+  ].join(" · ");
+  const rate = compliancePct === undefined ? "n/d" : `${compliancePct}%`;
+  const rateLabel =
+    compliancePct === undefined
+      ? "non disponibile: nessun controllo valutato"
+      : `${compliancePct} percento`;
+
   return `
     <section class="compliance-banner compliance-banner--${complianceTier}" aria-label="Stato di conformità complessivo">
       <div>
         <p class="banner-eyebrow">Stato di Conformità Complessivo</p>
         <p class="banner-status">${escapeHtml(statusLabel)}</p>
+        <p class="banner-note">${bannerNote}</p>
       </div>
-      <div class="banner-score" aria-label="Tasso di conformità ${compliancePct} percento">
-        <div class="banner-percent">${compliancePct}%</div>
-        <div class="banner-caption">Tasso di Conformità</div>
+      <div class="banner-score" aria-label="Tasso di conformità ${rateLabel}">
+        <div class="banner-percent">${rate}</div>
+        <div class="banner-caption">Tasso di Conformità (controlli valutati; gli errori contano come falliti)</div>
       </div>
     </section>`;
 }
 
-// ─── Header ───────────────────────────────────────────────────────────────────
+// ─── Details grid ─────────────────────────────────────────────────────────────
 
 export function renderDetailsGrid(data: DetailsGridData): string {
   const { entityName, executedAt, profile, solutionName, specVersion } = data;
@@ -178,7 +321,7 @@ export function renderDetailsGrid(data: DetailsGridData): string {
     </section>`;
 }
 
-// ─── Details grid ─────────────────────────────────────────────────────────────
+// ─── Footer ───────────────────────────────────────────────────────────────────
 
 export function renderFooter({
   generatedAt,
@@ -198,6 +341,8 @@ export function renderFooter({
     </footer>`;
 }
 
+// ─── Header ───────────────────────────────────────────────────────────────────
+
 export function renderHeader(versionPill: string): string {
   return `
     <header class="topbar">
@@ -212,12 +357,16 @@ export function renderHeader(versionPill: string): string {
     </header>`;
 }
 
+// ─── Logo ─────────────────────────────────────────────────────────────────────
+
 export function renderLogo(): string {
   return `
     <svg width="30" height="36" viewBox="0 0 30 36" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path d="M14.1526 0.177162C13.9351 0.0535781 13.7039 -0.00134806 13.4796 2.50963e-05C12.771 0.00551771 12.1212 0.575376 12.1253 1.36906L12.165 8.63578L2.05052 2.94132C1.83165 2.81773 1.60047 2.76281 1.37613 2.76418C0.667548 2.76967 0.0232548 3.33953 0.0218868 4.13322L0 28.0837C0 29.1644 0.484246 30.1064 1.52113 30.69L10.6137 35.8228C10.8326 35.9464 11.0638 36.0014 11.2881 36C11.9967 35.9945 12.6424 35.4246 12.6424 34.6309V10.0707L17.4493 12.7566C18.4875 13.3361 18.9704 14.2822 18.9704 15.3629V29.7535L27.9618 34.8163C28.1807 34.9399 28.4118 34.9948 28.6362 34.9935C29.3448 34.988 29.9904 34.4181 29.9904 33.6244L30 10.8507C30 9.77001 29.5158 8.82802 28.4789 8.24444L14.1526 0.177162Z" fill="#0066CC"/>
     </svg>`;
 }
+
+// ─── Print tab bar ────────────────────────────────────────────────────────────
 
 /**
  * Renders a print-only tab bar with anchor links so readers can jump between

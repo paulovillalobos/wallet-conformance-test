@@ -1,4 +1,4 @@
-import type { ConformanceCheck } from "@/report/types";
+import type { ConformanceCheck, ConformanceSession } from "@/report/types";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -11,18 +11,24 @@ export type ComplianceTier = "failed" | "partial" | "passed";
 export interface ReportData {
   checkCards: string;
   checks: ConformanceCheck[];
-  compliancePct: number;
+  compliancePct: number | undefined;
   complianceTier: ComplianceTier;
   criticalChecks: ConformanceCheck[];
   entityName: string;
+  errorCauses: string[];
+  errorCount: number;
   executedAt: string;
   failCount: number;
   generatedAt: string;
-  partialCount: number;
+  notApplicableCount: number;
+  notConfiguredCount: number;
+  notReachedCount: number;
   passCount: number;
   profile: string;
   reportId: string;
+  selection: string | undefined;
   sessionId: string;
+  sessionStatus: ConformanceSession["status"];
   solutionName: string;
   specVersion: string;
   statusLabel: string;

@@ -8,6 +8,7 @@ import path from "path";
 
 import type { PresentationFlowType } from "@/types";
 
+import { ToolError } from "@/orchestrator/errors";
 import { Config, configSchema, presentationFlowTypeSchema } from "@/types";
 
 import {
@@ -111,8 +112,9 @@ export function loadConfigWithHierarchy(
   const defaultLayer = loadConfigLayer(defaultIniAbsPath, defaultBaseDir);
 
   if (!defaultLayer) {
-    throw new Error(
+    throw new ToolError(
       `Default configuration file not found at ${defaultIniAbsPath}. Please ensure config.example.ini exists.`,
+      "CONFIGURATION_NOT_FOUND",
     );
   }
 
@@ -123,8 +125,9 @@ export function loadConfigWithHierarchy(
     customLayer = loadConfigLayer(customIniPath);
 
     if (!customLayer) {
-      throw new Error(
+      throw new ToolError(
         `Custom configuration file not found at ${customIniPath}`,
+        "CONFIGURATION_NOT_FOUND",
       );
     }
   } else {
@@ -169,7 +172,7 @@ export function loadConfigWithHierarchy(
     return validatedConfig;
   } catch (e) {
     const err = e as Error;
-    throw new Error(
+    throw new ToolError(
       `Configuration validation failed: ${err.message}\n\n` +
         `Please ensure all mandatory fields are defined in either:\n` +
         `- Default INI file (${defaultIniAbsPath})\n` +
@@ -179,6 +182,7 @@ export function loadConfigWithHierarchy(
         `1. Command-Line Options (Highest priority)\n` +
         `2. Custom .ini File (--file-ini)\n` +
         `3. Default .ini File (Lowest priority)`,
+      "CONFIGURATION_INVALID",
     );
   }
 }

@@ -19,6 +19,26 @@ export function resolveDbPath(): string {
   return resolvePackageAssetPath("data/wct.db");
 }
 
+/**
+ * Adds columns that newer versions store on a session to a database created
+ * by an older version (CREATE TABLE IF NOT EXISTS leaves it as it was).
+ */
+function addMissingSessionColumns(
+  db: DatabaseSync,
+  columns: Record<string, string>,
+): void {
+  const existing = new Set(
+    (db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[]).map(
+      (column) => column.name,
+    ),
+  );
+  for (const [name, type] of Object.entries(columns)) {
+    if (!existing.has(name)) {
+      db.exec(`ALTER TABLE sessions ADD COLUMN ${name} ${type}`);
+    }
+  }
+}
+
 function initSchema(db: DatabaseSync): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS sessions (
@@ -41,4 +61,5 @@ function initSchema(db: DatabaseSync): void {
       error_message  TEXT
     );
   `);
+  addMissingSessionColumns(db, { selection: "TEXT" });
 }

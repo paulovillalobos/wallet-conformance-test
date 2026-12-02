@@ -176,6 +176,7 @@ export const REPORT_CSS = `
   .banner-score   { text-align: right; margin-left: auto; }
   .banner-percent { font-size: 39px; line-height: 0.95; font-weight: 800; letter-spacing: -0.045em; }
   .banner-caption { margin-top: 2px; font-size: 11px; font-weight: 500; opacity: 0.8; }
+  .banner-note    { margin: 4px 0 0; font-size: 11px; font-weight: 500; opacity: 0.8; }
 
   /* ── Technical view: check cards ── */
   .checks-title { margin-top: 3px; margin-bottom: 19px; }
@@ -184,6 +185,7 @@ export const REPORT_CSS = `
   .check-card.pass    { min-height: 76px; border-color: var(--green-border); background: var(--green-bg); color: var(--green); }
   .check-card.fail    { border-color: var(--red-border); background: var(--red-bg); color: var(--red); }
   .check-card.partial { border-color: var(--yellow-border); background: var(--yellow-bg); color: var(--yellow); }
+  .check-card.neutral { border-color: var(--steel-border); background: var(--steel-bg); color: var(--steel); }
   .check-main { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: start; gap: 10px; }
   .status-icon { width: 19px; height: 19px; flex: 0 0 auto; }
   .check-line {
@@ -239,6 +241,7 @@ export const REPORT_CSS = `
   .badge.pass-badge    { color: #1f4a26; }
   .badge.fail-badge    { color: #ef1d1d; }
   .badge.partial-badge { color: #6b4a18; }
+  .badge.neutral-badge { color: var(--steel); }
   .detail-stack { display: grid; gap: 6px; margin: 12px 0 0; }
   .detail-box {
     position: relative;
@@ -253,6 +256,7 @@ export const REPORT_CSS = `
   }
   .detail-box::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--detail-bar); }
   .partial .detail-box::before { background: var(--detail-warn-bar); }
+  .neutral .detail-box::before { background: var(--steel-border); }
   .detail-label { display: block; margin-bottom: 4px; color: #334155; font-size: 10px; line-height: 1.2; font-weight: 800; }
   .detail-text { margin: 0; color: #1f2937; font-size: 11px; line-height: 1.35; font-weight: 500; word-break: break-word; }
 
@@ -264,6 +268,7 @@ export const REPORT_CSS = `
   .metric-card.passed  { color: var(--green-exec); border-color: var(--green-exec-border); background: var(--green-exec-bg); }
   .metric-card.partial { color: var(--amber-exec); border-color: var(--amber-exec-border); background: var(--amber-exec-bg); }
   .metric-card.failed  { color: var(--red-exec);   border-color: var(--red-exec);          background: var(--red-exec-bg); }
+  .metric-card.neutral { color: var(--steel);     border-color: var(--steel-border);       background: #ffffff; }
   .metric-label { display: block; margin-bottom: 2px; font-size: 12px; line-height: 1.2; font-weight: 800; }
   .metric-value { display: block; font-size: 28px; line-height: 1; font-weight: 800; letter-spacing: -0.04em; }
 

@@ -501,13 +501,26 @@ Every test run is automatically persisted to a local SQLite database (`data/wct.
 
 ### How It Works
 
-The built-in `ConformanceReporter` (a Vitest reporter) hooks into each test run and writes every result to the database in real time. For each test case it stores:
+The built-in `ConformanceReporter` (a Vitest reporter) hooks into each test run and writes the results of each test file to the database when that file ends (Vitest attaches a failed suite setup to the suite only after reporting its first test). For each test case it stores:
 
 - The **requirement ID** (`CI_001`, `RPR-001`, …) parsed from the test title
-- The **result**: `PASS`, `FAIL`, or `NOT_REACHED` (test could not execute)
-- A timestamp and, on failure, the error message
+- The **result**, one of:
+  - `PASS` / `FAIL`: the test ran.
+  - `ERROR`: the test never ran because its suite setup (`beforeAll`) failed on the target's answer, e.g. the Credential Issuer refused the PAR. It is a failure of the target: it counts as failed. The report shows the cause.
+  - `NOT_REACHED`: the test did not run for a reason that is not the target's fault: a precondition could not be established at runtime (e.g. no Relying Party session could be opened), a limitation of the tool or of the run's configuration (a missing backup file, no Trust Anchor configured; the reason says so), or the test is a `todo`.
+  - `NOT_CONFIGURED`: a test IT-Wallet requires of the target that this run's configuration disabled. The reason says what to set to assess it.
+  - `NOT_APPLICABLE`: the target legitimately does not use an OPTIONAL feature the test needs (IT-Wallet says OPTIONAL or MAY).
+- A timestamp and, unless the test passed, the error message or the reason it did not run
 
-Each run is identified by a UUID and carries an overall status (`PASSED`, `FAILED`, or `INCOMPLETE`) derived from the aggregate results.
+Errors that no single test carries are stored too, so that they cannot leave a run looking complete: a spec file that throws while it is loaded, or a hook (`afterAll`, `afterEach`, a top-level `beforeAll`) that throws after its tests ran, is stored as `ERROR` under the file or suite name (`NOT_REACHED` when the error comes from the tool or the configuration); an unhandled error, or a run Vitest ends as failed with no failed test, is stored as `NOT_REACHED` under `ESECUZIONE`.
+
+"Conformità Completa" means that every check IT-Wallet requires of this target was executed and passed. A check may stay out of it only when the target legitimately does not use an OPTIONAL feature: that is `NOT_APPLICABLE`. Every other check that did not run (`NOT_REACHED`, `NOT_CONFIGURED`) blocks it, whatever the reason.
+
+Each run is identified by a UUID and carries an overall status (`PASSED`, `FAILED`, or `INCOMPLETE`): any `FAIL` or `ERROR` makes it `FAILED`; otherwise any `NOT_REACHED` or `NOT_CONFIGURED`, no passed test, or a partial selection makes it `INCOMPLETE`; only a run with nothing left out but `NOT_APPLICABLE` tests is `PASSED`.
+
+A run is partial when its tests were filtered (a test name filter `-t`, `.only` in a spec, `--tests` or file arguments), when it did not run every spec file the package ships for its flow (also through `tests_dir` / `CONFIG_ISSUANCE_TESTS_DIR` / `CONFIG_PRESENTATION_TESTS_DIR`), when `tests_dir` or `steps_mapping` (`CONFIG_STEPS_MAPPING`) replace the packaged suites or steps, or when Vitest interrupted it. The report then reads "Verifica parziale" and names what was left out or overridden, and tests a selection skipped are not recorded as checks. A failure in a partial run still reads "Non conforme".
+
+In the report the compliance rate is `PASS / (PASS + FAIL + ERROR)`, rounded down, and reads `n/d` when there is none of them; an `ERROR` counts as failed, so a run whose suites errored cannot read 100%. `NOT_REACHED`, `NOT_CONFIGURED` and `NOT_APPLICABLE` tests are counted and listed separately. The overall state is, first match wins: "Non conforme" with any `FAIL` or `ERROR`; "Verifica parziale" for a partial run; "Conformità Completa" as above; otherwise "Verifica Incompleta".
 
 ### Listing Runs
 

@@ -20,13 +20,19 @@ export function renderExecutiveView(
     complianceTier,
     criticalChecks,
     entityName,
+    errorCauses,
+    errorCount,
     executedAt,
     failCount,
     generatedAt,
-    partialCount,
+    notApplicableCount,
+    notConfiguredCount,
+    notReachedCount,
     passCount,
     profile,
     reportId,
+    selection,
+    sessionStatus,
     solutionName,
     specVersion,
     statusLabel,
@@ -35,21 +41,14 @@ export function renderExecutiveView(
   } = data;
 
   const narrative1 = `${escapeHtml(entityName)} ha eseguito una verifica di conformità per ${escapeHtml(solutionName)} (profilo ${escapeHtml(profile)}) secondo le ${escapeHtml(specVersion)} il ${escapeHtml(executedAt)}.`;
-
-  const passVerb = passCount === 1 ? "è stato superato" : "sono stati superati";
-  const partialVerb =
-    partialCount === 1
-      ? "è parzialmente conforme"
-      : "sono parzialmente conformi";
-  const failVerb = failCount === 1 ? "è fallito" : "sono falliti";
-  const narrative2 = `Su ${totalChecks} controlli di conformità, ${passCount} ${passVerb} con successo, ${partialCount} ${partialVerb} e ${failCount} ${failVerb}.<br/>Questo porta a un tasso di conformità del ${compliancePct}% e a uno stato complessivo di ${escapeHtml(statusLabel)}.`;
+  const narrative2 = `${renderOutcomeSentence({ errorCauses, errorCount, failCount, notApplicableCount, notConfiguredCount, notReachedCount, passCount, totalChecks })}<br/>${renderRateSentence(compliancePct, failCount + errorCount + passCount, statusLabel)}`;
 
   const criticalBox =
     criticalChecks.length > 0
       ? `<aside class="critical-box" aria-labelledby="critical-title">
           <h3 id="critical-title" class="critical-title">Problemi critici che richiedono un'azione correttiva:</h3>
           <ul class="critical-list">
-            ${criticalChecks.map((c) => `<li>${escapeHtml(c.description)}</li>`).join("\n            ")}
+            ${criticalChecks.map((c) => `<li>${escapeHtml(c.description)}${c.result === "ERROR" ? " (errore nella preparazione del test)" : ""}</li>`).join("\n            ")}
           </ul>
         </aside>`
       : "";
@@ -61,7 +60,7 @@ export function renderExecutiveView(
       ${showPrintTabBar ? renderPrintTabBar("executive") : ""}
       ${renderHeader(versionPill)}
 
-      ${renderComplianceBanner({ compliancePct, complianceTier, statusLabel })}
+      ${renderComplianceBanner({ compliancePct, complianceTier, errorCount, notApplicableCount, notConfiguredCount, notReachedCount, selection, sessionStatus, statusLabel })}
 
       <hr class="rule"/>
 
@@ -78,13 +77,25 @@ export function renderExecutiveView(
             <span class="metric-label">Superati</span>
             <span class="metric-value">${passCount}</span>
           </article>
-          <article class="metric-card partial">
-            <span class="metric-label">Parziali</span>
-            <span class="metric-value">${partialCount}</span>
-          </article>
           <article class="metric-card failed">
             <span class="metric-label">Falliti</span>
             <span class="metric-value">${failCount}</span>
+          </article>
+          <article class="metric-card failed">
+            <span class="metric-label">Errori di preparazione</span>
+            <span class="metric-value">${errorCount}</span>
+          </article>
+          <article class="metric-card partial">
+            <span class="metric-label">Non raggiunti</span>
+            <span class="metric-value">${notReachedCount}</span>
+          </article>
+          <article class="metric-card neutral">
+            <span class="metric-label">Non configurati</span>
+            <span class="metric-value">${notConfiguredCount}</span>
+          </article>
+          <article class="metric-card neutral">
+            <span class="metric-label">Non applicabili</span>
+            <span class="metric-value">${notApplicableCount}</span>
           </article>
         </div>
       </section>
@@ -100,4 +111,71 @@ export function renderExecutiveView(
 
     </main>
   </div>`;
+}
+
+// ─── Summary sentences ────────────────────────────────────────────────────────
+
+const MAX_CAUSE_LENGTH = 200;
+
+function joinItalian(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} e ${items.at(-1)}`;
+}
+
+/**
+ * "Su N controlli ..." sentence: what ran, then, one by one, why the other
+ * checks did not run (see src/report/verdict.ts for each state).
+ */
+function renderOutcomeSentence(
+  counts: Pick<
+    ReportData,
+    | "errorCauses"
+    | "errorCount"
+    | "failCount"
+    | "notApplicableCount"
+    | "notConfiguredCount"
+    | "notReachedCount"
+    | "passCount"
+    | "totalChecks"
+  >,
+): string {
+  const plural = (n: number, one: string, many: string) =>
+    `${n} ${n === 1 ? one : many}`;
+  const causes = counts.errorCauses
+    .map((cause) =>
+      cause.length > MAX_CAUSE_LENGTH
+        ? `${cause.slice(0, MAX_CAUSE_LENGTH)}…`
+        : cause,
+    )
+    .map((cause) => `"${escapeHtml(cause)}"`)
+    .join("; ");
+  const ran = `Su ${counts.totalChecks} controlli di conformità, ${plural(counts.passCount, "è stato superato", "sono stati superati")} con successo e ${plural(counts.failCount, "è fallito", "sono falliti")}.`;
+  const notRun = [
+    counts.errorCount > 0
+      ? `${plural(counts.errorCount, "non è stato eseguito", "non sono stati eseguiti")} per un errore nella preparazione del test causato dalla risposta della soluzione sotto verifica, e ${counts.errorCount === 1 ? "conta" : "contano"} come ${counts.errorCount === 1 ? "fallito" : "falliti"} (causa: ${causes})`
+      : undefined,
+    counts.notReachedCount > 0
+      ? `${plural(counts.notReachedCount, "non è stato raggiunto", "non sono stati raggiunti")} per una precondizione non verificata o un limite dello strumento o della configurazione`
+      : undefined,
+    counts.notConfiguredCount > 0
+      ? `${plural(counts.notConfiguredCount, "è richiesto", "sono richiesti")} ma ${counts.notConfiguredCount === 1 ? "è stato disabilitato" : "sono stati disabilitati"} dalla configurazione di questa esecuzione`
+      : undefined,
+    counts.notApplicableCount > 0
+      ? `${plural(counts.notApplicableCount, "non si applica", "non si applicano")} perché la soluzione sotto verifica non usa una funzionalità OPZIONALE`
+      : undefined,
+  ].filter((part): part is string => part !== undefined);
+
+  return notRun.length > 0
+    ? `${ran} Degli altri, ${joinItalian(notRun)}.`
+    : ran;
+}
+
+function renderRateSentence(
+  compliancePct: number | undefined,
+  assessedCount: number,
+  statusLabel: string,
+): string {
+  return compliancePct === undefined
+    ? `Nessun controllo è stato valutato: il tasso di conformità non è disponibile (n/d) e lo stato complessivo è «${escapeHtml(statusLabel)}».`
+    : `Sui ${assessedCount} controlli valutati (superati, falliti ed errori di preparazione) il tasso di conformità è del ${compliancePct}% e lo stato complessivo è «${escapeHtml(statusLabel)}».`;
 }

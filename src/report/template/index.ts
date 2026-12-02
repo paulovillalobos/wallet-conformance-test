@@ -7,13 +7,14 @@ import { renderExecutiveView } from "@/report/template/executive-view";
 import {
   formatDateTime,
   formatGeneratedAt,
-  resolveComplianceTier,
+  resolveErrorCauses,
   resolveProfile,
-  resolveTierLabel,
+  resolveVerdict,
 } from "@/report/template/helpers";
 import { renderCheckCard } from "@/report/template/shared";
 import { REPORT_CSS } from "@/report/template/styles";
 import { renderTechnicalView } from "@/report/template/technical-view";
+import { countResults } from "@/report/verdict";
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
@@ -39,12 +40,14 @@ function buildReportData(
   const { checks } = session;
 
   const totalChecks = checks.length;
-  const passCount = checks.filter((c) => c.result === "PASS").length;
-  const failCount = checks.filter((c) => c.result === "FAIL").length;
-  const partialCount = checks.filter((c) => c.result === "NOT_REACHED").length;
-  const compliancePct =
-    totalChecks > 0 ? Math.round((passCount / totalChecks) * 100) : 0;
-  const complianceTier = resolveComplianceTier(compliancePct);
+  const counts = countResults(checks.map((c) => c.result));
+  const { compliancePct, complianceTier, statusLabel } = resolveVerdict(
+    counts,
+    {
+      open: session.status === "OPEN",
+      partialSelection: session.selection !== undefined,
+    },
+  );
 
   return {
     checkCards: [...checks]
@@ -59,19 +62,27 @@ function buildReportData(
     checks,
     compliancePct,
     complianceTier,
-    criticalChecks: checks.filter((c) => c.result === "FAIL"),
+    criticalChecks: checks.filter(
+      (c) => c.result === "FAIL" || c.result === "ERROR",
+    ),
     entityName: session.entityName,
+    errorCauses: resolveErrorCauses(checks),
+    errorCount: counts.error,
     executedAt: session.startedAt ? formatDateTime(session.startedAt) : "-",
-    failCount,
+    failCount: counts.fail,
     generatedAt: formatGeneratedAt(new Date().toISOString()),
-    partialCount,
-    passCount,
+    notApplicableCount: counts.notApplicable,
+    notConfiguredCount: counts.notConfigured,
+    notReachedCount: counts.notReached,
+    passCount: counts.pass,
     profile: resolveProfile(session.phase),
     reportId: `WCR-${session.id.toUpperCase().replace(/-/g, "").slice(0, 24)}`,
+    selection: session.selection,
     sessionId: session.id,
+    sessionStatus: session.status,
     solutionName: config?.wallet.wallet_name ?? "-",
     specVersion: `Regole Tecniche ${config?.wallet.wallet_version.replace("_", ".")}`,
-    statusLabel: resolveTierLabel(complianceTier),
+    statusLabel,
     totalChecks,
     versionPill: `v${readPackageVersion()}`,
   };

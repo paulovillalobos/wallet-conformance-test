@@ -3,6 +3,8 @@ import type { AuthorizationResponse } from "@pagopa/io-wallet-oid4vci";
 import * as http from "node:http";
 import { URL } from "node:url";
 
+import { ToolError } from "@/orchestrator/errors";
+
 import { CALLBACK_PATH } from "./constants";
 
 const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
@@ -84,10 +86,15 @@ export function startCallbackServer(
     }
     signal?.addEventListener("abort", onAbort, { once: true });
 
-    server.on("error", (err) => {
+    server.on("error", (err: NodeJS.ErrnoException) => {
       cleanup();
       reject(
-        new Error(`Callback server error on port ${port}: ${err.message}`),
+        err.code === "EADDRINUSE" || err.code === "EACCES"
+          ? new ToolError(
+              `Callback server cannot listen on port ${port} (${err.code}): free the port or set issuance.callback_port`,
+              "CALLBACK_PORT_UNAVAILABLE",
+            )
+          : new Error(`Callback server error on port ${port}: ${err.message}`),
       );
     });
 

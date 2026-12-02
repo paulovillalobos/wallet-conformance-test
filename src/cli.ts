@@ -240,7 +240,7 @@ function addCommonOptions(command: Command): Command {
     )
     .option(
       "--issuance-tests-dir <path>",
-      "Override directory for issuance test specs (env: CONFIG_ISSUANCE_TESTS_DIR)",
+      "Override directory for issuance test specs; the report marks the run partial (env: CONFIG_ISSUANCE_TESTS_DIR)",
     )
     .option(
       "--issuance-certificate-subject <string>",
@@ -248,11 +248,11 @@ function addCommonOptions(command: Command): Command {
     )
     .option(
       "--presentation-tests-dir <path>",
-      "Override directory for presentation test specs (env: CONFIG_PRESENTATION_TESTS_DIR)",
+      "Override directory for presentation test specs; the report marks the run partial (env: CONFIG_PRESENTATION_TESTS_DIR)",
     )
     .option(
       "--steps-mapping <mapping>",
-      "Override steps mapping as comma-separated key=value pairs (e.g., HappyFlowIssuance=./tests/steps/v1/issuance,HappyFlowPresentation=./tests/steps/v1/presentation) (env: CONFIG_STEPS_MAPPING)",
+      "Override steps mapping as comma-separated key=value pairs (e.g., HappyFlowIssuance=./tests/steps/v1/issuance,HappyFlowPresentation=./tests/steps/v1/presentation); the report marks the run partial (env: CONFIG_STEPS_MAPPING)",
     )
     .option(
       "--unsafe-tls",
@@ -265,7 +265,7 @@ function addCommonOptions(command: Command): Command {
     )
     .option(
       "--tests <names>",
-      "Comma separated list of test names, only the specified tests will be run (env: TESTS)",
+      "Comma separated list of test names, only the specified tests will be run; the report marks the run partial (env: TESTS)",
     )
     .option(
       "--wallet-version <version>",

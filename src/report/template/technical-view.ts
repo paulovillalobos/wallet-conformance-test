@@ -19,11 +19,17 @@ export function renderTechnicalView(
     compliancePct,
     complianceTier,
     entityName,
+    errorCount,
     executedAt,
     generatedAt,
+    notApplicableCount,
+    notConfiguredCount,
+    notReachedCount,
     profile,
     reportId,
+    selection,
     sessionId,
+    sessionStatus,
     solutionName,
     specVersion,
     statusLabel,
@@ -37,11 +43,12 @@ export function renderTechnicalView(
       ${showPrintTabBar ? renderPrintTabBar("technical") : ""}
       ${renderHeader(versionPill)}
 
-      ${renderComplianceBanner({ compliancePct, complianceTier, statusLabel })}
+      ${renderComplianceBanner({ compliancePct, complianceTier, errorCount, notApplicableCount, notConfiguredCount, notReachedCount, selection, sessionStatus, statusLabel })}
 
       <hr class="rule"/>
 
       ${renderDetailsGrid({ entityName, executedAt, profile, solutionName, specVersion })}
+
 
       <section aria-labelledby="checks-title">
         <h2 id="checks-title" class="section-title checks-title">Dettaglio dei controlli di conformità</h2>

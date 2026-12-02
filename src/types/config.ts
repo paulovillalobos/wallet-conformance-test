@@ -50,7 +50,8 @@ export const configSchema = z.object({
     credential_types: z.array(z.string()).optional().default([]),
     notification_id_reissuance: z.string().optional(),
     save_credential: zBooleanFromString.optional().default(false),
-    tests_dir: z.string().default("./tests/issuance"),
+    // Unset: the packaged tests/conformance/issuance (vitest.common.js)
+    tests_dir: z.string().optional(),
     transaction_id_deferred: z.string().optional(),
     url: z.string().url(),
   }),
@@ -74,7 +75,8 @@ export const configSchema = z.object({
     authorize_request_script: z.string().optional(),
     authorize_request_url: z.string().url(),
     flow_type: presentationFlowTypeSchema.optional().default("cross-device"),
-    tests_dir: z.string().default("./tests/presentation"),
+    // Unset: the packaged tests/conformance/presentation (vitest.common.js)
+    tests_dir: z.string().optional(),
     verifier: z.string().url().optional(),
   }),
   steps_mapping: z

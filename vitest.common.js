@@ -56,7 +56,7 @@ export function buildIncludePattern(testType, testsDir, userConfigured) {
  * @returns {import('vitest/config').UserConfig} Vitest configuration
  */
 export function createTestConfig(testType) {
-  const { testsDir, userConfigured } = getTestsDir(testType);
+  const { defaultTestsDir, testsDir, userConfigured } = getTestsDir(testType);
   const includePattern = buildIncludePattern(
     testType,
     testsDir,
@@ -84,7 +84,13 @@ export function createTestConfig(testType) {
       globalSetup: path.join(testsRoot, `global-setup.${testFileExtension}`),
       hookTimeout: 300000,
       include: [includePattern],
-      reporters: ["dot", new ConformanceReporter(testType)],
+      reporters: [
+        "dot",
+        new ConformanceReporter(testType, {
+          configuredTestsDir: userConfigured ? testsDir : undefined,
+          defaultTestsDir,
+        }),
+      ],
       setupFiles: [
         path.join(testsRoot, `setup-tls.${testFileExtension}`),
         path.join(testsRoot, `setup-logging.${testFileExtension}`),
@@ -121,7 +127,8 @@ export function resolveConfigPath(
  * Supports CLI override via environment variables
  *
  * @param {string} testType - Type of test ('issuance' or 'presentation')
- * @returns {string} Tests directory path
+ * @returns {{ defaultTestsDir: string, testsDir: string, userConfigured: boolean }}
+ *   The packaged and the effective tests directory
  */
 function getTestsDir(testType) {
   const envVarMap = {
@@ -140,8 +147,10 @@ function getTestsDir(testType) {
 
   // CLI override via environment variable takes precedence
   const envVar = envVarMap[testType];
+  const defaultTestsDir = defaultDirMap[testType];
   if (process.env[envVar]) {
     return {
+      defaultTestsDir,
       testsDir: path.isAbsolute(process.env[envVar])
         ? process.env[envVar]
         : path.resolve(process.cwd(), process.env[envVar]),
@@ -156,9 +165,14 @@ function getTestsDir(testType) {
     const config = parse(configContent);
     const testsDir = config[testType]?.tests_dir;
     if (!testsDir) {
-      return { testsDir: defaultDirMap[testType], userConfigured: false };
+      return {
+        defaultTestsDir,
+        testsDir: defaultTestsDir,
+        userConfigured: false,
+      };
     }
     return {
+      defaultTestsDir,
       testsDir: path.isAbsolute(testsDir)
         ? testsDir
         : path.resolve(path.dirname(configPath), testsDir),
@@ -168,6 +182,10 @@ function getTestsDir(testType) {
     log.debug(
       `Could not read config.ini, using default tests directory: ${defaultDirMap[testType]}`,
     );
-    return { testsDir: defaultDirMap[testType], userConfigured: false };
+    return {
+      defaultTestsDir,
+      testsDir: defaultTestsDir,
+      userConfigured: false,
+    };
   }
 }

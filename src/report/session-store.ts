@@ -30,6 +30,7 @@ interface SessionRow {
   entity_name: null | string;
   id: string;
   phase: Phase;
+  selection: null | string;
   started_at: string;
   status: "FAILED" | "INCOMPLETE" | "OPEN" | "PASSED";
 }
@@ -70,14 +71,15 @@ export function closeSession(
   sessionId: string,
   status: "FAILED" | "INCOMPLETE" | "PASSED",
   closedAt: string,
+  selection?: string,
 ): void {
   db.prepare(
     `
       UPDATE sessions
-      SET status = ?, closed_at = ?
+      SET status = ?, closed_at = ?, selection = ?
       WHERE id = ?
     `,
-  ).run(status, closedAt, sessionId);
+  ).run(status, closedAt, selection ?? null, sessionId);
 }
 
 export function createSession(
@@ -146,7 +148,7 @@ export function getSession(
   const sessionRow = db
     .prepare(
       `
-        SELECT id, started_at, closed_at, entity_name, phase, status
+        SELECT id, started_at, closed_at, entity_name, phase, selection, status
         FROM sessions
         WHERE id = ?
       `,
@@ -187,6 +189,7 @@ export function getSession(
     entityName: sessionRow.entity_name ?? "-",
     id: sessionRow.id,
     phase: sessionRow.phase,
+    selection: sessionRow.selection ?? undefined,
     startedAt: sessionRow.started_at,
     status: sessionRow.status,
   };
