@@ -2,6 +2,7 @@ import {
   credentialKindOf,
   declaredCredentialType,
   issuedCredentialTypes,
+  pidVctProblem,
   resolveCredentialType,
 } from "#/helpers/pid-helpers";
 import { describe, expect, it } from "vitest";
@@ -175,4 +176,20 @@ describe("resolveCredentialType", () => {
       ).kind,
     ).toBe("it-wallet-id");
   });
+});
+
+describe("pidVctProblem (CI_117)", () => {
+  it.each(["urn:eudi:pid:it:1", "urn:it-wallet:pid:1"])("accepts %s", (vct) => {
+    expect(pidVctProblem(vct, "V1_4")).toBeUndefined();
+    expect(pidVctProblem(vct, "V1_3")).toBeUndefined();
+  });
+
+  it.each(["urn:eudi:pid:it:2", "urn:it-wallet:pid:1:extra", undefined])(
+    "fails %s, which only shares the PID prefix",
+    (vct) => {
+      expect(pidVctProblem(vct, "V1_4")).toContain(
+        "MUST be urn:eudi:pid:it:1 or the transitional urn:it-wallet:pid:1",
+      );
+    },
+  );
 });

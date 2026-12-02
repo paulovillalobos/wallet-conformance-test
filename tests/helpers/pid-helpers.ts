@@ -279,6 +279,27 @@ export function resolveCredentialType(
   return { kind, problems, types, unresolved };
 }
 
+// credential-data-model-pid.rst (1.3 and 1.4.7): the SD-JWT VC PID "MUST
+// use the vct claim value set with urn:eudi:pid:it:1"; "During the
+// transitional phase ... national implementations MAY use the vct value
+// urn:it-wallet:pid:1".
+export const PID_VCTS = ["urn:eudi:pid:it:1", "urn:it-wallet:pid:1"];
+
+/**
+ * What is wrong with the vct of an SD-JWT VC PID (CI_117), or undefined.
+ * The PID kind is recognized by prefix; the vct itself must be exact.
+ * IT-Wallet 1.0 names the PID differently and is not checked here.
+ */
+export function pidVctProblem(
+  vct: unknown,
+  walletVersion: string,
+): string | undefined {
+  if (walletVersion === "V1_0") return undefined;
+  return typeof vct === "string" && PID_VCTS.includes(vct)
+    ? undefined
+    : `The SD-JWT VC PID vct is ${JSON.stringify(vct)}; it MUST be ${PID_VCTS.join(" or the transitional ")} (credential-data-model-pid.rst)`;
+}
+
 const PID_CLAIMS = [
   ["given_name"],
   ["family_name"],

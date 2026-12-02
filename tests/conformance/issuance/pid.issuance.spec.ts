@@ -6,6 +6,7 @@ import {
   assertPidJwtPayloadClaims,
   assertPidSdDisclosures,
   issuedCredentialTypes,
+  pidVctProblem,
   resolveCredentialType,
 } from "#/helpers/pid-helpers";
 import { notForCredential } from "#/helpers/skip-notes";
@@ -213,6 +214,17 @@ testConfigs.forEach((testConfig) => {
 
           assertPidSdDisclosures(disclosureMap, isV1_0);
           assertPidJwtPayloadClaims(payload, isV1_0);
+          const vctProblem =
+            credentialType().kind === "pid"
+              ? pidVctProblem(
+                  payload["vct"],
+                  orchestrator.getConfig().wallet.wallet_version,
+                )
+              : undefined;
+          expect(
+            vctProblem,
+            "The SD-JWT VC PID must use the PID vct",
+          ).toBeUndefined();
 
           log.debug(
             "  ✓ All mandatory PID user attributes and metadata claims validated",
