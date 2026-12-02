@@ -9,6 +9,16 @@ export type DataModelApplicability =
   | { applies: false; skipNote: string }
   | { applies: true };
 
+/** The Type Metadata endpoint's answer for one issued credential. */
+export interface TypeMetadataAnswer {
+  /** The response body, as received. */
+  body: Uint8Array;
+  /** The payload of the SD-JWT VC. */
+  payload: Record<string, unknown>;
+  status: number;
+  vct: string;
+}
+
 /**
  * What is wrong with the `format` a credential configuration declares in
  * the issuer metadata, or undefined when it is one IT-Wallet allows. CI_008
@@ -53,6 +63,42 @@ export async function fetchTypeMetadata(
       `The Credential Issuer's Type Metadata endpoint ${url} did not answer: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+}
+
+/**
+ * Fetches the Type Metadata Document of every issued SD-JWT VC, not only
+ * the first. A 404 means the Issuer does not provide that document (MAY)
+ * and leaves the credential out, unless it carries vct#integrity
+ * (typeMetadataNotFoundProblem), which fails. An empty result means no
+ * credential has a document.
+ *
+ * @param payloads - The payloads of the issued SD-JWT VCs
+ */
+export async function fetchTypeMetadataOfEach(
+  fetcher: (url: string) => Promise<Response>,
+  credentialIssuer: string,
+  payloads: readonly Record<string, unknown>[],
+): Promise<TypeMetadataAnswer[]> {
+  const answers: TypeMetadataAnswer[] = [];
+  for (const payload of payloads) {
+    const vct = payload["vct"];
+    if (typeof vct !== "string") {
+      throw new Error("The SD-JWT VC payload has no vct string");
+    }
+    const response = await fetchTypeMetadata(fetcher, credentialIssuer, vct);
+    if (response.status === 404) {
+      const problem = typeMetadataNotFoundProblem(payload);
+      if (problem) throw new Error(problem);
+      continue;
+    }
+    answers.push({
+      body: new Uint8Array(await response.arrayBuffer()),
+      payload,
+      status: response.status,
+      vct,
+    });
+  }
+  return answers;
 }
 
 /**

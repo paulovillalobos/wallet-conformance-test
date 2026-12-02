@@ -1,6 +1,7 @@
 import {
   credentialFormatProblem,
   fetchTypeMetadata,
+  fetchTypeMetadataOfEach,
   mdocFormats,
   notificationEndpointProblem,
   parseIssuedCredentials,
@@ -63,6 +64,51 @@ describe("Type Metadata (CI_121, CI_134, CI_134a, CI_135)", () => {
     ).rejects.toThrow(
       "Type Metadata endpoint https://issuer.example.org/.well-known/type-metadata?vct=urn%3Aexample%3Acourse%3A1 did not answer: socket hang up",
     );
+  });
+});
+
+describe("fetchTypeMetadataOfEach (CI_121, CI_134, CI_134a, CI_135)", () => {
+  const fetcher = (statuses: Record<string, number>) => (url: string) => {
+    const vct = new URL(url).searchParams.get("vct") ?? "";
+    return Promise.resolve(
+      new Response(JSON.stringify({ vct }), { status: statuses[vct] ?? 500 }),
+    );
+  };
+  const issuer = "https://issuer.example.org";
+
+  it("checks every credential of a batch after a 404 for one of them", async () => {
+    await expect(
+      fetchTypeMetadataOfEach(fetcher({ a: 404, b: 404 }), issuer, [
+        { vct: "a" },
+        { vct: "b", "vct#integrity": "sha256-abc" },
+      ]),
+    ).rejects.toThrow("carries vct#integrity");
+
+    const answers = await fetchTypeMetadataOfEach(
+      fetcher({ a: 404, b: 200 }),
+      issuer,
+      [{ vct: "a" }, { vct: "b" }],
+    );
+    expect(answers.map(({ status, vct }) => ({ status, vct }))).toEqual([
+      { status: 200, vct: "b" },
+    ]);
+    expect(new TextDecoder().decode(answers[0]?.body)).toBe('{"vct":"b"}');
+  });
+
+  it("returns nothing when no credential has a document", async () => {
+    await expect(
+      fetchTypeMetadataOfEach(fetcher({ a: 404 }), issuer, [
+        { vct: "a" },
+        { vct: "a" },
+      ]),
+    ).resolves.toEqual([]);
+  });
+
+  it("keeps any other status for the check to fail", async () => {
+    const [answer] = await fetchTypeMetadataOfEach(fetcher({}), issuer, [
+      { vct: "a" },
+    ]);
+    expect(answer?.status).toBe(500);
   });
 });
 

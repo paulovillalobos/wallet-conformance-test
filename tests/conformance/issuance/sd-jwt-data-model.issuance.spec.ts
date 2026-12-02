@@ -4,11 +4,12 @@ import { defineIssuanceTest } from "#/config/test-metadata";
 import {
   type DataModelApplicability,
   fetchTypeMetadata,
+  fetchTypeMetadataOfEach,
   parseIssuedCredentials,
   requireDataModelApplicability,
   resolveDataModelApplicability,
   sdJwtFormatsFor,
-  typeMetadataNotFoundProblem,
+  type TypeMetadataAnswer,
 } from "#/helpers/data-model-helpers";
 import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
 import { useTestSummary } from "#/helpers/use-test-summary";
@@ -34,20 +35,16 @@ import {
 
 // IT-Wallet 1.4.7 credential-data-model.rst: SD-JWT VC Digital Credentials
 // "MAY be provided along with a Type Metadata Document". A credential with
-// vct#integrity says it has one (typeMetadataNotFoundProblem).
+// vct#integrity says it has one (fetchTypeMetadataOfEach).
 const typeMetadataNotProvided = notApplicable(
   "l'endpoint .well-known/type-metadata risponde 404: il Type Metadata Document è OPZIONALE (MAY) in IT-Wallet 1.4.7 e il Credential Issuer non lo fornisce",
 );
 
-function skipWithoutTypeMetadata(
-  skip: (note: string) => void,
-  payload: Record<string, unknown>,
-): void {
-  expect(
-    typeMetadataNotFoundProblem(payload),
-    "A credential with vct#integrity needs its Type Metadata Document",
-  ).toBeUndefined();
-  skip(typeMetadataNotProvided);
+function parseTypeMetadata(answer: TypeMetadataAnswer): unknown {
+  expect(answer.status, "Type metadata endpoint must return HTTP 200").toBe(
+    200,
+  );
+  return JSON.parse(new TextDecoder().decode(answer.body)) as unknown;
 }
 
 // ---------------------------------------------------------------------------
@@ -238,39 +235,34 @@ testConfigs.forEach((testConfig) => {
         const instance = new SDJwtVcInstance({ hasher: digest });
         const fetcher = fetchWithConfig(orchestrator.getConfig().network);
 
+        const payloads: Record<string, unknown>[] = [];
         for (const credentialJwt of sdJwtCredentials) {
           const decoded = await instance.decode(credentialJwt);
           const payload = decoded.jwt?.payload as Record<string, unknown>;
-
-          const vct = payload["vct"];
           expect(
-            vct,
+            payload["vct"],
             "Credential payload must contain vct claim",
           ).toBeDefined();
-          expect(typeof vct, "vct must be a string").toBe("string");
-          log.debug(`  vct: ${String(vct)}`);
+          expect(typeof payload["vct"], "vct must be a string").toBe("string");
+          payloads.push(payload);
+        }
 
-          log.debug(`  Fetching type metadata for: ${String(vct)}`);
-
-          const response = await fetchTypeMetadata(
-            fetcher,
-            credentialIssuer,
-            String(vct),
-          );
-          if (response.status === 404) {
-            skipWithoutTypeMetadata(skip, payload);
-            return;
-          }
-          expect(
-            response.status,
-            "Type metadata endpoint must return HTTP 200",
-          ).toBe(200);
-
-          const body = (await response.json()) as Record<string, unknown>;
+        const answers = await fetchTypeMetadataOfEach(
+          fetcher,
+          credentialIssuer,
+          payloads,
+        );
+        if (answers.length === 0) {
+          skip(typeMetadataNotProvided);
+          return;
+        }
+        for (const answer of answers) {
+          log.debug(`  Type metadata for: ${answer.vct}`);
+          const body = parseTypeMetadata(answer) as Record<string, unknown>;
           expect(
             body["vct"],
             "Type metadata vct must match credential vct",
-          ).toBe(vct);
+          ).toBe(answer.vct);
         }
 
         testSuccess = true;
@@ -1227,42 +1219,33 @@ testConfigs.forEach((testConfig) => {
 
         const fetcher = fetchWithConfig(orchestrator.getConfig().network);
 
-        for (const credentialJwt of sdJwtCredentials) {
-          const { payload } = decodeJwt(extractIssuerJwt(credentialJwt));
-          const vct = payload["vct"] as string | undefined;
-
-          if (!vct) {
-            throw new Error(
-              "CI_134 failed: vct claim not found in credential payload",
-            );
-          }
-
-          log.debug(`  Fetching type metadata for: ${vct}`);
-
-          const response = await fetchTypeMetadata(
-            fetcher,
-            credentialIssuer,
-            vct,
+        const payloads = sdJwtCredentials.map(
+          (credentialJwt) => decodeJwt(extractIssuerJwt(credentialJwt)).payload,
+        );
+        if (payloads.some((payload) => !payload["vct"])) {
+          throw new Error(
+            "CI_134 failed: vct claim not found in credential payload",
           );
+        }
 
-          if (response.status === 404) {
-            log.debug(
-              "→ CI_134 skipped: endpoint returned 404 (Type Metadata is optional)",
-            );
-            skipWithoutTypeMetadata(skip, payload);
-            return;
-          }
-
-          expect(
-            response.status,
-            "Type metadata endpoint must return HTTP 200",
-          ).toBe(200);
-
-          const body = (await response.json()) as Record<string, unknown>;
+        const answers = await fetchTypeMetadataOfEach(
+          fetcher,
+          credentialIssuer,
+          payloads,
+        );
+        if (answers.length === 0) {
+          log.debug(
+            "→ CI_134 skipped: endpoint returned 404 (Type Metadata is optional)",
+          );
+          skip(typeMetadataNotProvided);
+          return;
+        }
+        for (const answer of answers) {
+          const body = parseTypeMetadata(answer) as Record<string, unknown>;
           expect(
             body["vct"],
             "Type metadata body must contain vct matching the credential vct",
-          ).toBe(vct);
+          ).toBe(answer.vct);
         }
 
         testSuccess = true;
@@ -1290,43 +1273,45 @@ testConfigs.forEach((testConfig) => {
 
         const fetcher = fetchWithConfig(orchestrator.getConfig().network);
 
-        for (const credentialJwt of sdJwtCredentials) {
-          const { payload } = decodeJwt(extractIssuerJwt(credentialJwt));
-          const vct = payload["vct"] as string | undefined;
+        const payloads = sdJwtCredentials.map(
+          (credentialJwt) => decodeJwt(extractIssuerJwt(credentialJwt)).payload,
+        );
+        if (payloads.some((payload) => !payload["vct"])) {
+          throw new Error(
+            "CI_134a failed: vct claim not found in credential payload",
+          );
+        }
+        const caseSensitive = payloads.filter(
+          (payload) => String(payload["vct"]).toUpperCase() !== payload["vct"],
+        );
+        if (caseSensitive.length === 0) {
+          log.debug(
+            "→ CI_134a skipped: vct is already all-uppercase — case-sensitivity test is not meaningful",
+          );
+          skip(
+            notApplicable(
+              "il vct è già tutto maiuscolo: la verifica della distinzione tra maiuscole e minuscole non è significativa",
+            ),
+          );
+          return;
+        }
 
-          if (!vct) {
-            throw new Error(
-              "CI_134a failed: vct claim not found in credential payload",
-            );
-          }
+        // A 404 for the uppercased vct proves nothing when the Issuer
+        // provides no Type Metadata at all.
+        const answers = await fetchTypeMetadataOfEach(
+          fetcher,
+          credentialIssuer,
+          caseSensitive,
+        );
+        if (answers.length === 0) {
+          skip(typeMetadataNotProvided);
+          return;
+        }
 
+        for (const { vct } of answers) {
           const upperVct = vct.toUpperCase();
-          if (upperVct === vct) {
-            log.debug(
-              "→ CI_134a skipped: vct is already all-uppercase — case-sensitivity test is not meaningful",
-            );
-            skip(
-              notApplicable(
-                "il vct è già tutto maiuscolo: la verifica della distinzione tra maiuscole e minuscole non è significativa",
-              ),
-            );
-            return;
-          }
-
           log.debug(`  Original vct:  ${vct}`);
           log.debug(`  Uppercase vct: ${upperVct}`);
-
-          // A 404 for the uppercased vct proves nothing when the Issuer
-          // provides no Type Metadata at all.
-          const originalResponse = await fetchTypeMetadata(
-            fetcher,
-            credentialIssuer,
-            vct,
-          );
-          if (originalResponse.status === 404) {
-            skipWithoutTypeMetadata(skip, payload);
-            return;
-          }
 
           const response = await fetchTypeMetadata(
             fetcher,
@@ -1394,38 +1379,32 @@ testConfigs.forEach((testConfig) => {
 
         const fetcher = fetchWithConfig(orchestrator.getConfig().network);
 
-        for (const credentialJwt of sdJwtCredentials) {
-          const { payload } = decodeJwt(extractIssuerJwt(credentialJwt));
-          const vct = payload["vct"] as string | undefined;
-
-          if (!vct) {
-            throw new Error(
-              "→ CI_135 failed: vct claim not found in credential payload",
-            );
-          }
-
-          const response = await fetchTypeMetadata(
-            fetcher,
-            credentialIssuer,
-            vct,
+        const payloads = sdJwtCredentials.map(
+          (credentialJwt) => decodeJwt(extractIssuerJwt(credentialJwt)).payload,
+        );
+        if (payloads.some((payload) => !payload["vct"])) {
+          throw new Error(
+            "→ CI_135 failed: vct claim not found in credential payload",
           );
+        }
 
-          if (response.status === 404) {
-            log.debug(
-              "→ CI_135 skipped: endpoint returned 404 (Type Metadata is optional)",
-            );
-            skipWithoutTypeMetadata(skip, payload);
-            return;
-          }
+        const answers = await fetchTypeMetadataOfEach(
+          fetcher,
+          credentialIssuer,
+          payloads,
+        );
+        if (answers.length === 0) {
+          log.debug(
+            "→ CI_135 skipped: endpoint returned 404 (Type Metadata is optional)",
+          );
+          skip(typeMetadataNotProvided);
+          return;
+        }
+        for (const answer of answers) {
           // Only 404 says the Issuer does not provide the document; any
           // other error status fails.
-          expect(
-            response.status,
-            "Type metadata endpoint must return HTTP 200",
-          ).toBe(200);
-
-          const body = (await response.json()) as unknown;
-          log.debug(`  Validating type metadata schema for vct: ${vct}`);
+          const body = parseTypeMetadata(answer);
+          log.debug(`  Validating type metadata schema for vct: ${answer.vct}`);
 
           const result = typeMetadataSchema.safeParse(body);
           expect(
