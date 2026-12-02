@@ -1,7 +1,7 @@
 # Step Outputs Reference Guide
 
 This guide describes the **output structure of each base class step** in both Issuance and Presentation flows.
-Use this reference when building custom tests or extending step implementations to understand what data 
+Use this reference when building custom tests or extending step implementations to understand what data
 you can extract and assert on from each step's response.
 
 ---
@@ -35,13 +35,15 @@ you can extract and assert on from each step's response.
 **Purpose**: Fetches issuer metadata from the well-known endpoint (OpenID4VCI or OpenID Federation).
 
 **Input** (`FetchMetadataOptions`):
+
 ```typescript
 {
-  baseUrl: string;  // Issuer Base URL
+  baseUrl: string; // Issuer Base URL
 }
 ```
 
 **Output** (`FetchMetadataStepResponse`):
+
 ```typescript
 {
   success: boolean;
@@ -64,6 +66,7 @@ you can extract and assert on from each step's response.
 ```
 
 **Example Response**:
+
 ```json
 {
   "success": true,
@@ -83,6 +86,7 @@ you can extract and assert on from each step's response.
 ```
 
 **Common Assertions**:
+
 - `response.success === true`
 - `response.response?.status === 200`
 - `response.response?.entityStatementClaims` contains expected issuer metadata
@@ -92,10 +96,11 @@ you can extract and assert on from each step's response.
 
 ## PushedAuthorizationRequestDefaultStep
 
-**Purpose**: Sends a Pushed Authorization Request (PAR) to the issuer's PAR endpoint to obtain 
+**Purpose**: Sends a Pushed Authorization Request (PAR) to the issuer's PAR endpoint to obtain
 a request URI.
 
 **Input** (`PushedAuthorizationRequestStepOptions`):
+
 ```typescript
 {
   baseUrl: string;                    // Issuer Base URL
@@ -133,6 +138,7 @@ a request URI.
 ```
 
 **Output** (`PushedAuthorizationRequestResponse`):
+
 ```typescript
 {
   success: boolean;
@@ -149,6 +155,7 @@ a request URI.
 ```
 
 **Example Response**:
+
 ```json
 {
   "success": true,
@@ -164,6 +171,7 @@ a request URI.
 ```
 
 **Common Assertions**:
+
 - `response.success === true`
 - `response.response?.request_uri` is a valid string (not empty)
 - `response.response?.expires_in` is a positive number
@@ -189,10 +197,12 @@ and returns the authorization code.
 > `responseMode` here is the OAuth/OID4VCI response mode selected in the PAR request. It is distinct from the nested OID4VP Request Object `response_mode`, which remains `direct_post.jwt` and only controls how the wallet sends the VP/JARM to the issuer's `response_uri`.
 
 **Completion modes**:
+
 - `"form_post.jwt"`: sends the OID4VP JARM, retrieves the issuer's form-post JWT response, verifies its signature, and validates `iss`/`state` against the issuer base URL and PAR state.
 - `"query"`: sends the OID4VP JARM, reads the returned `redirect_uri`, accepts it only when scheme/host/port/path match the known callback URI, extracts `code`, `state`, and `iss` from query parameters, and validates them with the SDK.
 
 **Input** (`AuthorizeStepOptions`):
+
 ```typescript
 {
   authorizationEndpoint: string;    // Issuer authorization endpoint
@@ -238,6 +248,7 @@ and returns the authorization code.
 ```
 
 **Output** (`AuthorizeStepResponse`):
+
 ```typescript
 {
   success: boolean;
@@ -271,6 +282,7 @@ and returns the authorization code.
 ```
 
 **Example Response** (Issuance):
+
 ```json
 {
   "success": true,
@@ -297,6 +309,7 @@ and returns the authorization code.
 ```
 
 **Common Assertions**:
+
 - `response.success === true`
 - `response.response?.authorizeResponse?.code` is present
 - `response.response?.iss` matches expected issuer
@@ -309,6 +322,7 @@ and returns the authorization code.
 **Purpose**: Requests an access token from the issuer's token endpoint using the authorization code.
 
 **Input** (`TokenRequestStepOptions`):
+
 ```typescript
 {
   accessTokenEndpoint: string;       // Token endpoint URL
@@ -335,6 +349,7 @@ and returns the authorization code.
 ```
 
 **Output** (`TokenRequestResponse`):
+
 ```typescript
 {
   success: boolean;
@@ -361,6 +376,7 @@ and returns the authorization code.
 ```
 
 **Example Response**:
+
 ```json
 {
   "success": true,
@@ -377,14 +393,27 @@ and returns the authorization code.
       }
     ],
     "dPoPKey": {
-      "publicKey": { "kty": "EC", "crv": "P-256", "x": "...", "y": "...", "kid": "..." },
-      "privateKey": { "kty": "EC", "crv": "P-256", "d": "...", "x": "...", "y": "..." }
+      "publicKey": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "...",
+        "y": "...",
+        "kid": "..."
+      },
+      "privateKey": {
+        "kty": "EC",
+        "crv": "P-256",
+        "d": "...",
+        "x": "...",
+        "y": "..."
+      }
     }
   }
 }
 ```
 
 **Common Assertions**:
+
 - `response.success === true`
 - `response.response?.access_token` is a non-empty string
 - `response.response?.token_type` is `"Bearer"` or `"DPoP"`
@@ -397,13 +426,15 @@ and returns the authorization code.
 **Purpose**: Requests a fresh nonce from the issuer's nonce endpoint (used for credential requests).
 
 **Input** (`NonceRequestStepOptions`):
+
 ```typescript
 {
-  nonceEndpoint: string;  // Nonce endpoint URL
+  nonceEndpoint: string; // Nonce endpoint URL
 }
 ```
 
 **Output** (`NonceRequestResponse`):
+
 ```typescript
 {
   success: boolean;
@@ -423,6 +454,7 @@ and returns the authorization code.
 ```
 
 **Example Response**:
+
 ```json
 {
   "success": true,
@@ -440,6 +472,7 @@ and returns the authorization code.
 ```
 
 **Common Assertions**:
+
 - `response.success === true`
 - `response.response?.nonce.nonce` is a non-empty string
 - `response.response?.contentType` contains "application/json"
@@ -452,6 +485,7 @@ and returns the authorization code.
 **Purpose**: Requests the actual credential(s) from the issuer's credential endpoint.
 
 **Input** (`CredentialRequestStepOptions`):
+
 ```typescript
 {
   accessToken: string;                  // Access token from token step
@@ -482,6 +516,7 @@ and returns the authorization code.
 ```
 
 **Output** (`CredentialRequestResponse`):
+
 ```typescript
 {
   success: boolean;
@@ -516,6 +551,7 @@ and returns the authorization code.
 ```
 
 **Example Response** (SD-JWT):
+
 ```json
 {
   "success": true,
@@ -528,8 +564,20 @@ and returns the authorization code.
     ],
     "credentialKeyPairs": [
       {
-        "publicKey": { "kty": "EC", "crv": "P-256", "x": "...", "y": "...", "kid": "..." },
-        "privateKey": { "kty": "EC", "crv": "P-256", "d": "...", "x": "...", "y": "..." }
+        "publicKey": {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "...",
+          "y": "...",
+          "kid": "..."
+        },
+        "privateKey": {
+          "kty": "EC",
+          "crv": "P-256",
+          "d": "...",
+          "x": "...",
+          "y": "..."
+        }
       }
     ]
   }
@@ -537,6 +585,7 @@ and returns the authorization code.
 ```
 
 **Common Assertions**:
+
 - `response.success === true`
 - if `"credentials" in response.response`, `response.response.credentials` is a non-empty array
 - if `"transaction_id" in response.response`, the issuer returned a deferred credential response
@@ -554,17 +603,19 @@ and returns the authorization code.
 **Purpose**: Sends a `credential_deleted` notification (or any `NotificationEvent`) to the issuer's `notification_endpoint`. Must be called after the Credential Request step using the same `dPoPKey` that was bound to the access token at the Token Endpoint.
 
 **Input** (`NotificationRequestStepOptions`):
+
 ```typescript
 {
-  accessToken: string;          // DPoP-bound access token from TokenRequestStep (used as Authorization: DPoP <token>)
-  dPoPKey: KeyPair;             // Same ephemeral key pair returned by TokenRequestStep.response.dPoPKey
-  event: NotificationEvent;     // "credential_accepted" | "credential_deleted" | "credential_failure"
+  accessToken: string; // DPoP-bound access token from TokenRequestStep (used as Authorization: DPoP <token>)
+  dPoPKey: KeyPair; // Same ephemeral key pair returned by TokenRequestStep.response.dPoPKey
+  event: NotificationEvent; // "credential_accepted" | "credential_deleted" | "credential_failure"
   notificationEndpoint: string; // URL from metadata.openid_credential_issuer.notification_endpoint
-  notificationId: string;       // notification_id from CredentialRequestStep.response.notification_id
+  notificationId: string; // notification_id from CredentialRequestStep.response.notification_id
 }
 ```
 
 **Output** (`NotificationRequestResponse`):
+
 ```typescript
 {
   success: boolean;
@@ -579,13 +630,14 @@ and returns the authorization code.
 **Expected HTTP status**: `204 No Content`. Any other status is treated as a step failure.
 
 **Headers sent**:
-| Header          | Value                          |
+| Header | Value |
 |-----------------|-------------------------------|
-| `Authorization` | `DPoP <accessToken>`          |
-| `DPoP`          | DPoP proof JWT (POST, htu = notificationEndpoint) |
-| `Content-Type`  | `application/json`            |
+| `Authorization` | `DPoP <accessToken>` |
+| `DPoP` | DPoP proof JWT (POST, htu = notificationEndpoint) |
+| `Content-Type` | `application/json` |
 
 **Request body**:
+
 ```json
 {
   "notification_id": "<notification_id>",
@@ -601,20 +653,20 @@ and returns the authorization code.
 
 ## Quick Reference
 
-| What you want to assert | Full path |
-|-------------------------|-----------|
-| Flow succeeded | `result.authorizationRequestResult.success` |
-| Request nonce | `result.authorizationRequestResult.response?.requestObject.nonce` |
-| Request state | `result.authorizationRequestResult.response?.requestObject.state` |
-| Response mode | `result.authorizationRequestResult.response?.requestObject.response_mode` |
-| JWT header type | `result.authorizationRequestResult.response?.authorizationRequestHeader.typ` |
-| Trust chain (V1.0) | `result.authorizationRequestResult.response?.authorizationRequestHeader.trust_chain` |
-| JARM JWE | `result.authorizationRequestResult.response?.authorizationResponse.jarm.responseJwe` |
-| VP token map | `result.authorizationRequestResult.response?.authorizationResponse.authorizationResponsePayload.vp_token` |
-| Verifier redirect URI | `result.redirectUriResult.response?.redirectUri` |
-| Response code | `result.redirectUriResult.response?.responseCode` |
-| RP entity claims | `result.fetchMetadataResult.response?.entityStatementClaims` |
-| HTTP status | `result.fetchMetadataResult.response?.status` |
+| What you want to assert | Full path                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| Flow succeeded          | `result.authorizationRequestResult.success`                                                               |
+| Request nonce           | `result.authorizationRequestResult.response?.requestObject.nonce`                                         |
+| Request state           | `result.authorizationRequestResult.response?.requestObject.state`                                         |
+| Response mode           | `result.authorizationRequestResult.response?.requestObject.response_mode`                                 |
+| JWT header type         | `result.authorizationRequestResult.response?.authorizationRequestHeader.typ`                              |
+| Trust chain (V1.0)      | `result.authorizationRequestResult.response?.authorizationRequestHeader.trust_chain`                      |
+| JARM JWE                | `result.authorizationRequestResult.response?.authorizationResponse.jarm.responseJwe`                      |
+| VP token map            | `result.authorizationRequestResult.response?.authorizationResponse.authorizationResponsePayload.vp_token` |
+| Verifier redirect URI   | `result.redirectUriResult.response?.redirectUri`                                                          |
+| Response code           | `result.redirectUriResult.response?.responseCode`                                                         |
+| RP entity claims        | `result.fetchMetadataResult.response?.entityStatementClaims`                                              |
+| HTTP status             | `result.fetchMetadataResult.response?.status`                                                             |
 
 ---
 
@@ -623,13 +675,15 @@ and returns the authorization code.
 **Purpose**: Fetches Relying Party (Verifier) metadata from the `.well-known/openid-federation` endpoint.
 
 **Input** (`FetchMetadataVpOptions`):
+
 ```typescript
 {
-  baseUrl: string;  // Verifier Base URL
+  baseUrl: string; // Verifier Base URL
 }
 ```
 
 **Output** (`FetchMetadataVpStepResponse`):
+
 ```typescript
 {
   success: boolean;
@@ -658,6 +712,7 @@ and returns the authorization code.
 ```
 
 **Example Response**:
+
 ```json
 {
   "success": true,
@@ -682,6 +737,7 @@ and returns the authorization code.
 ```
 
 **Common Assertions**:
+
 - `response.success === true`
 - `response.response?.status === 200`
 - `response.response?.entityStatementClaims` contains expected verifier metadata
@@ -698,10 +754,11 @@ and returns the authorization code.
 
 ## AuthorizationRequestDefaultStep
 
-**Purpose**: Fetches the authorization request from the verifier, parses it, builds the VP token 
+**Purpose**: Fetches the authorization request from the verifier, parses it, builds the VP token
 from available credentials, and creates the authorization response.
 
 **Input** (`AuthorizationRequestOptions`):
+
 ```typescript
 {
   credentials: Array<{             // Credentials to use for VP token (CredentialWithKey[])
@@ -740,6 +797,7 @@ from available credentials, and creates the authorization response.
 ```
 
 **Output** (`AuthorizationRequestStepResponse`):
+
 ```typescript
 {
   success: boolean;
@@ -803,6 +861,7 @@ from available credentials, and creates the authorization response.
 ```
 
 **Example Response**:
+
 ```json
 {
   "success": true,
@@ -835,7 +894,13 @@ from available credentials, and creates the authorization response.
         "state": "xyz"
       },
       "jarm": {
-        "encryptionJwk": { "kty": "EC", "crv": "P-256", "x": "...", "y": "...", "kid": "..." },
+        "encryptionJwk": {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "...",
+          "y": "...",
+          "kid": "..."
+        },
         "responseJwe": "eyJhbGciOiJFQ0RILUVTIiwiZW5jIjoiQTI1NkdDTSJ9..."
       }
     }
@@ -844,6 +909,7 @@ from available credentials, and creates the authorization response.
 ```
 
 **Common Assertions**:
+
 - `response.success === true`
 - `response.response?.authorizationResponse.jarm.responseJwe` is present (`jarm` is always present — no `?.` needed)
 - `response.response?.requestObject.nonce` is non-empty
@@ -853,27 +919,30 @@ from available credentials, and creates the authorization response.
 
 ## RedirectUriDefaultStep
 
-**Purpose**: Sends the authorization response to the verifier's response URI and extracts the final 
+**Purpose**: Sends the authorization response to the verifier's response URI and extracts the final
 redirect URI with response code.
 
 **Input** (`RedirectUriOptions`):
+
 ```typescript
 {
-  authorizationResponse: {         // Authorization response built in the previous step (CreateAuthorizationResponseResult)
+  authorizationResponse: {
+    // Authorization response built in the previous step (CreateAuthorizationResponseResult)
     authorizationResponsePayload: {
-      state: string;               //   Echoes the state from the request object
-      vp_token: Record<string, string | string[]>;  // VP token map (credential ID → compact token)
-    };
+      state: string; //   Echoes the state from the request object
+      vp_token: Record<string, string | string[]>; // VP token map (credential ID → compact token)
+    }
     jarm: {
-      encryptionJwk: object;       //   JWK used to encrypt the JARM response
-      responseJwe: string;         //   Compact JWE to POST to responseUri
-    };
-  };
-  responseUri: string;             // Response URI endpoint (= authorizationRequestResult.response.responseUri)
+      encryptionJwk: object; //   JWK used to encrypt the JARM response
+      responseJwe: string; //   Compact JWE to POST to responseUri
+    }
+  }
+  responseUri: string; // Response URI endpoint (= authorizationRequestResult.response.responseUri)
 }
 ```
 
 **Output** (`RedirectUriStepResponse`):
+
 ```typescript
 {
   success: boolean;
@@ -887,6 +956,7 @@ redirect URI with response code.
 ```
 
 **Example Response** (Success):
+
 ```json
 {
   "success": true,
@@ -899,6 +969,7 @@ redirect URI with response code.
 ```
 
 **Example Response** (Declined):
+
 ```json
 {
   "success": true,
@@ -911,6 +982,7 @@ redirect URI with response code.
 ```
 
 **Common Assertions**:
+
 - `response.success === true`
 - If presentation was accepted:
   - `response.response?.redirectUri` is a valid URL
@@ -932,8 +1004,8 @@ An EC (or RSA) key pair in JWK format with a mandatory `kid` field.
 
 ```typescript
 interface KeyPair {
-  publicKey:  KeyPairJwk;  // { kid, kty, crv?, x?, y?, n?, e?, alg?, use?, … }
-  privateKey: KeyPairJwk;  // same shape plus private components (d, p, q, …)
+  publicKey: KeyPairJwk; // { kid, kty, crv?, x?, y?, n?, e?, alg?, use?, … }
+  privateKey: KeyPairJwk; // same shape plus private components (d, p, q, …)
 }
 
 // KeyPairJwk = standard JWK (from @pagopa/io-wallet-oauth2 Jwk) & { kid: string } & { kty: "EC" | "RSA" }
@@ -945,10 +1017,10 @@ In the conformance tests the keys always use curve **P-256** (`"crv": "P-256"`, 
 
 ```typescript
 interface AttestationResponse {
-  attestation: string;   // Compact JWT (Wallet Attestation signed by the Wallet Provider)
-  created: boolean;      // true = freshly issued; false = returned from cache
-  providerKey: KeyPair;  // Wallet Provider key pair (signs the attestation)
-  unitKey: KeyPair;      // Wallet Unit key pair (used by the wallet to sign PAR / credential proof)
+  attestation: string; // Compact JWT (Wallet Attestation signed by the Wallet Provider)
+  created: boolean; // true = freshly issued; false = returned from cache
+  providerKey: KeyPair; // Wallet Provider key pair (signs the attestation)
+  unitKey: KeyPair; // Wallet Unit key pair (used by the wallet to sign PAR / credential proof)
 }
 ```
 
@@ -959,14 +1031,15 @@ The `AuthorizationRequestDefaultStep` (presentation) uses the full `AttestationR
 
 ```typescript
 interface CredentialWithKey {
-  credential: string;              // Raw compact credential (SD-JWT VC or mDOC)
-  dpopJwk: {                       // DPoP public key bound to this credential (KeyPairJwk)
+  credential: string; // Raw compact credential (SD-JWT VC or mDOC)
+  dpopJwk: {
+    // DPoP public key bound to this credential (KeyPairJwk)
     kid: string;
     kty: "EC" | "RSA";
     // … standard JWK fields (crv, x, y, …)
   };
-  id: string;                      // Credential identifier (matches the DCQL query key, e.g. "PID_1")
-  typ: "dc+sd-jwt" | "mso_mdoc";  // Credential format
+  id: string; // Credential identifier (matches the DCQL query key, e.g. "PID_1")
+  typ: "dc+sd-jwt" | "mso_mdoc"; // Credential format
 }
 ```
 
@@ -1004,10 +1077,10 @@ All step responses follow this base pattern:
 
 ```typescript
 type StepResponse = {
-  success: boolean;              // Whether the step execution succeeded
-  error?: Error;                 // Error object if success === false
-  durationMs?: number;           // Execution time in milliseconds
-  response?: T;                  // Step-specific response object (T = concrete step type)
+  success: boolean; // Whether the step execution succeeded
+  error?: Error; // Error object if success === false
+  durationMs?: number; // Execution time in milliseconds
+  response?: T; // Step-specific response object (T = concrete step type)
 };
 ```
 
@@ -1019,11 +1092,11 @@ When running orchestrators, you access step outputs via the orchestrator results
 // Issuance flow
 const {
   fetchMetadataResponse,
-  pushedAuthorizationRequestResponse,   // note: full name, not pushedAuthorizationResponse
+  pushedAuthorizationRequestResponse, // note: full name, not pushedAuthorizationResponse
   authorizeResponse,
   tokenResponse,
   nonceResponse,
-  credentialResponse
+  credentialResponse,
 } = await orchestrator.issuance();
 
 // Check individual step success
@@ -1035,16 +1108,14 @@ if (!tokenResponse.success) {
 const { access_token, dPoPKey } = tokenResponse.response || {};
 
 // Presentation flow — field names use the "Result" suffix
-const {
-  fetchMetadataResult,
-  authorizationRequestResult,
-  redirectUriResult,
-} = await orchestrator.presentation();
+const { fetchMetadataResult, authorizationRequestResult, redirectUriResult } =
+  await orchestrator.presentation();
 ```
 
 ## Error Handling
 
 When a step fails (`success === false`):
+
 - The `error` field contains the thrown Error object
 - The `response` field may be undefined or partially populated
 - Subsequent steps might fail due to missing dependencies
@@ -1061,10 +1132,10 @@ export class CustomTokenStep extends TokenRequestDefaultStep {
   override async run(options: TokenRequestStepOptions) {
     // Modify options, call super, or implement custom logic
     const result = await super.run(options);
-    
+
     // Post-process the response
     if (result.response) {
-      result.response.access_token = "malformed-token";  // For negative tests
+      result.response.access_token = "malformed-token"; // For negative tests
     }
     return result;
   }

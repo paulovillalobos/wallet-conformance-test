@@ -97,7 +97,7 @@ directory (see Step 4).
 
 > **Before you write tests**, consult [STEP-OUTPUTS.md](STEP-OUTPUTS.md) to understand the full
 > response structure of each step (`FetchMetadataStepResponse`, `PushedAuthorizationRequestResponse`,
-> `AuthorizeStepResponse`, `TokenRequestResponse`, and `CredentialRequestResponse`). 
+> `AuthorizeStepResponse`, `TokenRequestResponse`, and `CredentialRequestResponse`).
 > Knowing what fields are available will help you write meaningful assertions.
 
 ```typescript
@@ -193,10 +193,10 @@ wct test:issuance \
   --issuance-tests-dir ../my-example
 ```
 
-| Option | Description |
-|---|---|
-| `--file-ini <path>` | Path to your `config.ini`, relative to `wallet-conformance-test/` |
-| `--issuance-tests-dir <path>` | Directory where Vitest looks for `*.issuance.spec.ts` files |
+| Option                        | Description                                                       |
+| ----------------------------- | ----------------------------------------------------------------- |
+| `--file-ini <path>`           | Path to your `config.ini`, relative to `wallet-conformance-test/` |
+| `--issuance-tests-dir <path>` | Directory where Vitest looks for `*.issuance.spec.ts` files       |
 
 > Both paths are resolved relative to `wallet-conformance-test/` (your current working directory).
 > The `../my-example` examples above work because `my-example/` is a sibling of

@@ -154,6 +154,62 @@ function setMockConfig(options?: {
 // Issuance orchestrator tests
 // ---------------------------------------------------------------------------
 
+describe("WalletIssuanceOrchestratorFlow.fetchCredentialConfigurationFormat()", () => {
+  const metadataWith = (configuration: Record<string, unknown>) =>
+    makeStepSuccess({
+      discoveredVia: "federation" as const,
+      entityStatementClaims: {
+        iss: "https://issuer.example.com",
+        metadata: {
+          openid_credential_issuer: {
+            credential_configurations_supported: {
+              dc_sd_jwt_PersonIdentificationData: configuration,
+            },
+          },
+        },
+        sub: "https://issuer.example.com",
+      },
+      status: 200,
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setMockConfig();
+  });
+
+  test("returns the format declared for the credential configuration under test", async () => {
+    const orchestrator = new WalletIssuanceOrchestratorFlow(
+      IssuerTestConfiguration.createDefault(),
+    );
+    vi.spyOn(
+      // @ts-expect-error accessing private field for testing
+      orchestrator.fetchMetadataStep,
+      "run",
+    ).mockResolvedValue(
+      metadataWith({ format: "dc+sd-jwt", scope: "pid" }) as never,
+    );
+
+    await expect(
+      orchestrator.fetchCredentialConfigurationFormat(),
+    ).resolves.toBe("dc+sd-jwt");
+  });
+
+  test("returns undefined when the configuration declares no format", async () => {
+    const orchestrator = new WalletIssuanceOrchestratorFlow(
+      IssuerTestConfiguration.createDefault(),
+    );
+    vi.spyOn(
+      // @ts-expect-error accessing private field for testing
+      orchestrator.fetchMetadataStep,
+      "run",
+    ).mockResolvedValue(metadataWith({ scope: "pid" }) as never);
+
+    await expect(
+      orchestrator.fetchCredentialConfigurationFormat(),
+    ).resolves.toBeUndefined();
+  });
+});
+
 describe("WalletIssuanceOrchestratorFlow.issuance()", () => {
   let orchestrator: WalletIssuanceOrchestratorFlow;
 

@@ -4,6 +4,7 @@ import type { CredentialCompilationConfiguration } from "#/helpers/credential-co
 
 import { defineIssuanceTest } from "#/config/test-metadata";
 import { buildCredentialCompilationQuery } from "#/helpers/credential-compilation-query";
+import { credentialFormatProblem } from "#/helpers/data-model-helpers";
 import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
 import { fetchTrustedSubordinateStatement } from "#/helpers/shared-helpers";
 import { decodeJwtOrThrow } from "#/helpers/token-validation-helpers";
@@ -378,6 +379,23 @@ testConfigs.forEach((testConfig) => {
             result.success,
             `Error validating schema: ${result.success ? "" : result.error.message}`,
           ).toBe(true);
+
+          // The credential configuration under test must declare a format
+          // IT-Wallet allows; the data-model suites choose their checks from it.
+          const configuration: unknown =
+            entityClaims?.metadata?.openid_credential_issuer
+              ?.credential_configurations_supported?.[
+              testConfig.credentialConfigurationId
+            ];
+          const formatProblem = credentialFormatProblem({
+            configurationId: testConfig.credentialConfigurationId,
+            format: (configuration as undefined | { format?: unknown })?.format,
+            walletVersion: orchestrator.getConfig().wallet.wallet_version,
+          });
+          expect(
+            formatProblem,
+            "The credential configuration under test must declare a format IT-Wallet allows",
+          ).toBeUndefined();
 
           testSuccess = true;
         } finally {

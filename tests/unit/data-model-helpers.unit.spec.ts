@@ -1,0 +1,149 @@
+import {
+  credentialFormatProblem,
+  mdocFormats,
+  parseIssuedCredentials,
+  requireDataModelApplicability,
+  resolveDataModelApplicability,
+  sdJwtFormatsFor,
+} from "#/helpers/data-model-helpers";
+import { describe, expect, it, vi } from "vitest";
+
+import { isNotApplicableNote, isNotConfiguredNote } from "@/report/check-notes";
+
+describe("credentialFormatProblem (CI_008)", () => {
+  const problem = (format: unknown, walletVersion = "V1_4") =>
+    credentialFormatProblem({ configurationId: "c", format, walletVersion });
+
+  it.each(["dc+sd-jwt", "mso_mdoc"])("accepts %s on V1_4", (format) => {
+    expect(problem(format)).toBeUndefined();
+  });
+
+  it("accepts vc+sd-jwt on V1_0 only", () => {
+    expect(problem("vc+sd-jwt", "V1_0")).toBeUndefined();
+    expect(problem("vc+sd-jwt")).toContain(
+      "allows dc+sd-jwt, mso_mdoc (credential-issuer-metadata.rst, format)",
+    );
+  });
+
+  it.each(["jwt_vc_json", 42])("rejects format %s on V1_4", (format) => {
+    expect(problem(format)).toContain("IT-Wallet V1_4 allows");
+  });
+
+  it("rejects a configuration with no format", () => {
+    expect(problem(undefined)).toContain(
+      "format is REQUIRED in credential_configurations_supported",
+    );
+  });
+});
+
+describe("resolveDataModelApplicability", () => {
+  const mdocSuite = {
+    suite: "mdoc",
+    suiteFormats: mdocFormats,
+    walletVersion: "V1_4",
+  };
+  const sdJwtSuite = {
+    suite: "SD-JWT VC",
+    suiteFormats: sdJwtFormatsFor("V1_4"),
+    walletVersion: "V1_4",
+  };
+
+  it("applies the mdoc suite to an mso_mdoc configuration", () => {
+    expect(
+      resolveDataModelApplicability({
+        ...mdocSuite,
+        configurationId: "mdl",
+        format: "mso_mdoc",
+      }),
+    ).toEqual({ applies: true });
+  });
+
+  it("makes the mdoc suite not applicable to a dc+sd-jwt configuration", () => {
+    const result = resolveDataModelApplicability({
+      ...mdocSuite,
+      configurationId: "pid_sd_jwt",
+      format: "dc+sd-jwt",
+    });
+
+    expect(result.applies).toBe(false);
+    if (result.applies) throw new Error("expected a skip note");
+    expect(isNotApplicableNote(result.skipNote)).toBe(true);
+    expect(result.skipNote).toContain("ha formato dc+sd-jwt");
+  });
+
+  it.each([undefined, "vc+sd-jwt", "jwt_vc_json"])(
+    "leaves both suites' checks not reached, not failed one by one, for format %s on V1_4 (CI_008 fails once)",
+    (format) => {
+      for (const suite of [mdocSuite, sdJwtSuite]) {
+        const result = resolveDataModelApplicability({
+          ...suite,
+          configurationId: "c",
+          format,
+        });
+        const skip = vi.fn<(note?: string) => never>();
+
+        requireDataModelApplicability(result, skip);
+
+        expect(skip).toHaveBeenCalledOnce();
+        const note = skip.mock.calls[0]?.[0];
+        expect(isNotApplicableNote(note)).toBe(false);
+        expect(isNotConfiguredNote(note)).toBe(false);
+        expect(note).toContain("CI_008");
+      }
+    },
+  );
+
+  it("applies the SD-JWT VC suite to vc+sd-jwt on V1_0", () => {
+    expect(
+      resolveDataModelApplicability({
+        configurationId: "pid",
+        format: "vc+sd-jwt",
+        suite: "SD-JWT VC",
+        suiteFormats: sdJwtFormatsFor("V1_0"),
+        walletVersion: "V1_0",
+      }),
+    ).toEqual({ applies: true });
+  });
+
+  it("skips with the not applicable note for another format", () => {
+    const result = resolveDataModelApplicability({
+      ...mdocSuite,
+      configurationId: "pid_sd_jwt",
+      format: "dc+sd-jwt",
+    });
+    const skip = vi.fn<(note?: string) => never>();
+
+    requireDataModelApplicability(result, skip);
+
+    expect(skip).toHaveBeenCalledOnce();
+    expect(isNotApplicableNote(skip.mock.calls[0]?.[0])).toBe(true);
+  });
+});
+
+describe("parseIssuedCredentials", () => {
+  const parseNumber = (credential: string) => {
+    const value = Number(credential);
+    if (Number.isNaN(value)) throw new Error("not a number");
+    return value;
+  };
+
+  it("returns every credential when all parse", async () => {
+    await expect(
+      parseIssuedCredentials(["1", "2"], parseNumber, "mso_mdoc"),
+    ).resolves.toEqual([1, 2]);
+  });
+
+  it("fails, instead of skipping, when a credential of the declared format does not parse", async () => {
+    await expect(
+      parseIssuedCredentials(["1", "x"], parseNumber, "mso_mdoc"),
+    ).rejects.toThrow(
+      "not every issued credential parses as mso_mdoc: credential 1: not a number",
+    );
+  });
+
+  it("fails when the Credential Response carries no credential", async () => {
+    await expect(
+      parseIssuedCredentials([], parseNumber, "dc+sd-jwt"),
+    ).rejects.toThrow("carries no credential");
+  });
+});

@@ -221,6 +221,27 @@ export class WalletIssuanceOrchestratorFlow {
     }
   }
 
+  /**
+   * Fetches the issuer metadata and returns the `format` of the credential
+   * configuration under test, or undefined when the metadata declares none.
+   * The data-model suites decide from it whether they apply, before issuing.
+   */
+  async fetchCredentialConfigurationFormat(): Promise<string | undefined> {
+    const { credentialIssuer } = await this.findCredentialConfig();
+    const fetchMetadataResponse = await this.fetchMetadataStep.run({
+      baseUrl: credentialIssuer,
+    });
+    assertStepSuccess(fetchMetadataResponse, "Fetch Metadata");
+
+    const configuration =
+      fetchMetadataResponse.response?.entityStatementClaims?.metadata
+        ?.openid_credential_issuer?.credential_configurations_supported?.[
+        this.issuanceConfig.credentialConfigurationId
+      ];
+    const format = (configuration as undefined | { format?: unknown })?.format;
+    return typeof format === "string" ? format : undefined;
+  }
+
   async findCredentialConfig(): Promise<{
     credentialConfigurationIds: string[];
     credentialIssuer: string;

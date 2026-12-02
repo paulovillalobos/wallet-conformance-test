@@ -1,6 +1,13 @@
 /* eslint-disable max-lines-per-function */
 
 import { defineIssuanceTest } from "#/config/test-metadata";
+import {
+  type DataModelApplicability,
+  mdocFormats,
+  parseIssuedCredentials,
+  requireDataModelApplicability,
+  resolveDataModelApplicability,
+} from "#/helpers/data-model-helpers";
 import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import { X509Certificate } from "@peculiar/x509";
@@ -33,12 +40,26 @@ testConfigs.forEach((testConfig) => {
     const baseLog = orchestrator.getLog();
 
     let credentialResponse: CredentialRequestResponse;
+    let applicability: DataModelApplicability;
+    let declaredFormat: string | undefined;
 
     // -----------------------------------------------------------------------
     // Shared setup – run once per credential type
     // -----------------------------------------------------------------------
 
     beforeAll(async () => {
+      // The configuration's declared format decides whether this suite
+      // applies; a configuration of another format is not issued here.
+      declaredFormat = await orchestrator.fetchCredentialConfigurationFormat();
+      applicability = resolveDataModelApplicability({
+        configurationId: testConfig.credentialConfigurationId,
+        format: declaredFormat,
+        suite: "mdoc",
+        suiteFormats: mdocFormats,
+        walletVersion: orchestrator.getConfig().wallet.wallet_version,
+      });
+      if (!applicability.applies) return;
+
       const result = await orchestrator.issuance();
       assertIssuanceFlowSuccess(result);
       credentialResponse = result.credentialResponse;
@@ -50,21 +71,22 @@ testConfigs.forEach((testConfig) => {
     // Helper: extract mdoc credentials from the issuance response
     // -----------------------------------------------------------------------
 
-    function getMdocCredentials(): { raw: Buffer }[] {
-      const result: { raw: Buffer }[] = [];
-      for (const credObj of getCredentialResponseCredentials(
-        credentialResponse.response,
-      )) {
-        try {
-          const raw = Buffer.from(credObj.credential, "base64url");
-          // parseMdoc throws for non-mdoc bytes — use it as a guard
+    async function getMdocCredentials(
+      skip: (note?: string) => never,
+    ): Promise<{ raw: Buffer }[]> {
+      requireDataModelApplicability(applicability, skip);
+      return parseIssuedCredentials(
+        getCredentialResponseCredentials(credentialResponse.response).map(
+          ({ credential }) => credential,
+        ),
+        (credential) => {
+          const raw = Buffer.from(credential, "base64url");
+          // parseMdoc throws for bytes that are not an mdoc
           parseMdoc(raw);
-          result.push({ raw });
-        } catch {
-          // non-mdoc credential (e.g. SD-JWT) — skip silently
-        }
-      }
-      return result;
+          return { raw };
+        },
+        declaredFormat ?? "mso_mdoc",
+      );
     }
 
     // =======================================================================
@@ -84,13 +106,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const mdocCredentials = getMdocCredentials();
-
-        if (mdocCredentials.length === 0) {
-          log.debug("→ CI_137 skipped: no mdoc credentials found");
-          skip("no mdoc credentials found");
-          return;
-        }
+        const mdocCredentials = await getMdocCredentials(skip);
 
         for (const { raw } of mdocCredentials) {
           // Decode directly — before parseMdoc — so raw cbor.Tagged instances
@@ -242,13 +258,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const mdocCredentials = getMdocCredentials();
-
-        if (mdocCredentials.length === 0) {
-          log.debug("→ CI_138 skipped: no mdoc credentials found");
-          skip("no mdoc credentials found");
-          return;
-        }
+        const mdocCredentials = await getMdocCredentials(skip);
 
         for (const { raw } of mdocCredentials) {
           const decoded = decode(raw) as Record<string, unknown>;
@@ -391,13 +401,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const mdocCredentials = getMdocCredentials();
-
-        if (mdocCredentials.length === 0) {
-          log.debug("→ CI_139 skipped: no mdoc credentials found");
-          skip("no mdoc credentials found");
-          return;
-        }
+        const mdocCredentials = await getMdocCredentials(skip);
 
         for (const { raw } of mdocCredentials) {
           const decoded = decode(raw) as Record<string, unknown>;
@@ -563,13 +567,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const mdocCredentials = getMdocCredentials();
-
-        if (mdocCredentials.length === 0) {
-          log.debug("→ CI_140 skipped: no mdoc credentials found");
-          skip("no mdoc credentials found");
-          return;
-        }
+        const mdocCredentials = await getMdocCredentials(skip);
 
         for (const { raw } of mdocCredentials) {
           const decoded = decode(raw) as Record<string, unknown>;
@@ -737,13 +735,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const mdocCredentials = getMdocCredentials();
-
-        if (mdocCredentials.length === 0) {
-          log.debug("→ CI_141 skipped: no mdoc credentials found");
-          skip("no mdoc credentials found");
-          return;
-        }
+        const mdocCredentials = await getMdocCredentials(skip);
 
         for (const { raw } of mdocCredentials) {
           // -----------------------------------------------------------------
@@ -839,13 +831,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const mdocCredentials = getMdocCredentials();
-
-        if (mdocCredentials.length === 0) {
-          log.debug("→ CI_142 skipped: no mdoc credentials found");
-          skip("no mdoc credentials found");
-          return;
-        }
+        const mdocCredentials = await getMdocCredentials(skip);
 
         for (const { raw } of mdocCredentials) {
           const decoded = decode(raw) as Record<string, unknown>;
@@ -952,13 +938,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const mdocCredentials = getMdocCredentials();
-
-        if (mdocCredentials.length === 0) {
-          log.debug("→ CI_143 skipped: no mdoc credentials found");
-          skip("no mdoc credentials found");
-          return;
-        }
+        const mdocCredentials = await getMdocCredentials(skip);
 
         for (const { raw } of mdocCredentials) {
           const decoded = decode(raw) as Record<string, unknown>;
@@ -1253,13 +1233,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const mdocCredentials = getMdocCredentials();
-
-        if (mdocCredentials.length === 0) {
-          log.debug("→ CI_144 skipped: no mdoc credentials found");
-          skip("no mdoc credentials found");
-          return;
-        }
+        const mdocCredentials = await getMdocCredentials(skip);
 
         for (const { raw } of mdocCredentials) {
           expect(
@@ -1293,13 +1267,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const mdocCredentials = getMdocCredentials();
-
-        if (mdocCredentials.length === 0) {
-          log.debug("→ CI_145 skipped: no mdoc credentials found");
-          skip("no mdoc credentials found");
-          return;
-        }
+        const mdocCredentials = await getMdocCredentials(skip);
 
         for (const { raw } of mdocCredentials) {
           const decoded = decode(raw) as Record<string, unknown>;
@@ -1438,13 +1406,7 @@ testConfigs.forEach((testConfig) => {
 
         let testSuccess = false;
         try {
-          const mdocCredentials = getMdocCredentials();
-
-          if (mdocCredentials.length === 0) {
-            log.debug("→ CI_146 skipped: no mdoc credentials found");
-            skip("no mdoc credentials found");
-            return;
-          }
+          const mdocCredentials = await getMdocCredentials(skip);
 
           for (const { raw } of mdocCredentials) {
             const decoded = decode(raw) as Record<string, unknown>;
@@ -1548,13 +1510,7 @@ testConfigs.forEach((testConfig) => {
 
         let testSuccess = false;
         try {
-          const mdocCredentials = getMdocCredentials();
-
-          if (mdocCredentials.length === 0) {
-            log.debug("→ CI_147 skipped: no mdoc credentials found");
-            skip("no mdoc credentials found");
-            return;
-          }
+          const mdocCredentials = await getMdocCredentials(skip);
 
           for (const { raw } of mdocCredentials) {
             const decoded = decode(raw) as Record<string, unknown>;
@@ -1637,13 +1593,7 @@ testConfigs.forEach((testConfig) => {
 
         let testSuccess = false;
         try {
-          const mdocCredentials = getMdocCredentials();
-
-          if (mdocCredentials.length === 0) {
-            log.debug("→ CI_147a skipped: no mdoc credentials found");
-            skip("no mdoc credentials found");
-            return;
-          }
+          const mdocCredentials = await getMdocCredentials(skip);
 
           for (const { raw } of mdocCredentials) {
             const decoded = decode(raw) as Record<string, unknown>;
@@ -1728,13 +1678,7 @@ testConfigs.forEach((testConfig) => {
 
         let testSuccess = false;
         try {
-          const mdocCredentials = getMdocCredentials();
-
-          if (mdocCredentials.length === 0) {
-            log.debug("→ CI_148 skipped: no mdoc credentials found");
-            skip("no mdoc credentials found");
-            return;
-          }
+          const mdocCredentials = await getMdocCredentials(skip);
 
           for (const { raw } of mdocCredentials) {
             const decoded = decode(raw) as Record<string, unknown>;
@@ -1858,13 +1802,7 @@ testConfigs.forEach((testConfig) => {
 
         let testSuccess = false;
         try {
-          const mdocCredentials = getMdocCredentials();
-
-          if (mdocCredentials.length === 0) {
-            log.debug("→ CI_148a skipped: no mdoc credentials found");
-            skip("no mdoc credentials found");
-            return;
-          }
+          const mdocCredentials = await getMdocCredentials(skip);
 
           for (const { raw } of mdocCredentials) {
             const decoded = decode(raw) as Record<string, unknown>;
@@ -2006,13 +1944,7 @@ testConfigs.forEach((testConfig) => {
 
         let testSuccess = false;
         try {
-          const mdocCredentials = getMdocCredentials();
-
-          if (mdocCredentials.length === 0) {
-            log.debug("→ CI_149 skipped: no mdoc credentials found");
-            skip("no mdoc credentials found");
-            return;
-          }
+          const mdocCredentials = await getMdocCredentials(skip);
 
           for (const { raw } of mdocCredentials) {
             const decoded = decode(raw) as Record<string, unknown>;
@@ -2157,13 +2089,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const mdocCredentials = getMdocCredentials();
-
-        if (mdocCredentials.length === 0) {
-          log.debug("→ CI_150 skipped: no mdoc credentials found");
-          skip("no mdoc credentials found");
-          return;
-        }
+        const mdocCredentials = await getMdocCredentials(skip);
 
         for (const { raw } of mdocCredentials) {
           const decoded = decode(raw) as Record<string, unknown>;

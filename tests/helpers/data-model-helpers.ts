@@ -1,0 +1,141 @@
+import { notApplicable } from "@/report/check-notes";
+
+// IT-Wallet 1.4.7 credential-issuer-metadata.rst, format: "The Digital
+// Credential MUST support the value string "dc+sd-jwt" in case of SD-JWT VC
+// ... and "mso_mdoc" in case of mdoc". IT-Wallet 1.0 used "vc+sd-jwt".
+export const mdocFormats = ["mso_mdoc"];
+
+export type DataModelApplicability =
+  | { applies: false; skipNote: string }
+  | { applies: true };
+
+/**
+ * What is wrong with the `format` a credential configuration declares in
+ * the issuer metadata, or undefined when it is one IT-Wallet allows. CI_008
+ * fails on it; the data-model suites then cannot choose their checks.
+ *
+ * @param options.configurationId - The credential configuration under test
+ * @param options.format - Its `format` in credential_configurations_supported
+ * @param options.walletVersion - The configured wallet_version
+ */
+export function credentialFormatProblem(options: {
+  configurationId: string;
+  format: unknown;
+  walletVersion: string;
+}): string | undefined {
+  const { configurationId, format, walletVersion } = options;
+  if (format === undefined) {
+    return `The issuer metadata declares no format for credential configuration ${configurationId}: format is REQUIRED in credential_configurations_supported (OpenID4VCI 1.0 §12.2.4)`;
+  }
+  const allowed = [...sdJwtFormatsFor(walletVersion), ...mdocFormats];
+  if (typeof format !== "string" || !allowed.includes(format)) {
+    return `Credential configuration ${configurationId} declares format ${JSON.stringify(format)}; IT-Wallet ${walletVersion} allows ${allowed.join(", ")} (credential-issuer-metadata.rst, format)`;
+  }
+  return undefined;
+}
+
+/**
+ * Parses every credential issued for a configuration whose format the
+ * data-model suite covers. The issuer declared that format, so a credential
+ * that does not parse, or no credential at all, is a failure of the check,
+ * not a reason to skip it.
+ *
+ * @param credentials - The credentials of the Credential Response
+ * @param parse - The suite's parser; it throws for a credential of another format
+ * @param format - The declared format, for the error message
+ * @returns The parsed credentials, one per issued credential
+ */
+export async function parseIssuedCredentials<T>(
+  credentials: string[],
+  parse: (credential: string) => Promise<T> | T,
+  format: string,
+): Promise<T[]> {
+  if (credentials.length === 0) {
+    throw new Error(
+      `The credential configuration declares format ${format}, but the Credential Response carries no credential`,
+    );
+  }
+  const parsed: T[] = [];
+  const problems: string[] = [];
+  for (const [index, credential] of credentials.entries()) {
+    try {
+      parsed.push(await parse(credential));
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      problems.push(`credential ${index}: ${reason}`);
+    }
+  }
+  if (problems.length > 0) {
+    throw new Error(
+      `The credential configuration declares format ${format}, but not every issued credential parses as ${format}: ${problems.join("; ")}`,
+    );
+  }
+  return parsed;
+}
+
+/**
+ * Applies a data-model suite's decision inside one of its tests: it skips
+ * the test unless the suite applies to the configuration under test.
+ *
+ * @param applicability - The suite's decision (resolveDataModelApplicability)
+ * @param skip - The test context's skip
+ */
+export function requireDataModelApplicability(
+  applicability: DataModelApplicability,
+  skip: (note?: string) => never,
+): void {
+  if (applicability.applies) return;
+  skip(applicability.skipNote);
+}
+
+/**
+ * Decides whether a data-model suite applies to the credential configuration
+ * under test from its `format` in the issuer metadata, not from what the
+ * issuer happened to return:
+ * - a format the suite checks: it applies;
+ * - another allowed format: its checks are NOT_APPLICABLE;
+ * - no format, or one IT-Wallet does not allow: CI_008 fails on it once, and
+ *   the suite's checks are NOT_REACHED (their precondition, a valid format,
+ *   does not hold) instead of failing one by one.
+ *
+ * @param options.configurationId - The credential configuration under test
+ * @param options.format - Its `format` in credential_configurations_supported
+ * @param options.suite - Suite name for the reason ("mdoc", "SD-JWT VC")
+ * @param options.suiteFormats - The formats the suite checks
+ * @param options.walletVersion - The configured wallet_version
+ */
+export function resolveDataModelApplicability(options: {
+  configurationId: string;
+  format: string | undefined;
+  suite: string;
+  suiteFormats: string[];
+  walletVersion: string;
+}): DataModelApplicability {
+  const { configurationId, format, suite, suiteFormats } = options;
+  const problem = credentialFormatProblem(options);
+  if (problem !== undefined || format === undefined) {
+    return {
+      applies: false,
+      skipNote: `non raggiunto: senza un formato valido i controlli del modello dati ${suite} non possono essere scelti (CI_008 fallisce per questo): ${problem ?? "nessun formato"}`,
+    };
+  }
+  if (suiteFormats.includes(format)) {
+    return { applies: true };
+  }
+  return {
+    applies: false,
+    skipNote: notApplicable(
+      `la configurazione di credenziale ${configurationId} ha formato ${format}: i controlli del modello dati ${suite} si applicano solo a ${suiteFormats.join(", ")}`,
+    ),
+  };
+}
+
+/**
+ * The SD-JWT VC formats a wallet version allows: "dc+sd-jwt", and
+ * "vc+sd-jwt" in IT-Wallet 1.0 only.
+ *
+ * @param walletVersion - The configured wallet_version
+ */
+export function sdJwtFormatsFor(walletVersion: string): string[] {
+  return walletVersion === "V1_0" ? ["dc+sd-jwt", "vc+sd-jwt"] : ["dc+sd-jwt"];
+}

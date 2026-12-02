@@ -15,7 +15,7 @@ The happy-flow spec (see [Issuance Testing Guide](ISSUANCE-TESTING-GUIDE.md)) ru
 Negative tests have a different shape:
 
 - They must **re-run a single step** many times, each time with one deviant parameter.
-- Re-running the *entire flow* for every variant would be slow and wasteful.
+- Re-running the _entire flow_ for every variant would be slow and wasteful.
 - The flow up to the target step must succeed (so we have valid context: attestation, endpoints, auth server URL) — but the subsequent steps do not need to run at all.
 
 The solution is the **`runThroughPar()` checkpoint pattern**: run the flow once up to and including the real PAR step, capture the shared context, then re-invoke only the PAR step in each individual `test()` block with a tampered configuration.
@@ -89,12 +89,12 @@ testConfigs.forEach((testConfig) => {
 
 `runThroughPar()` executes **FetchMetadata → PAR** using the valid default step classes. The context it returns contains everything needed to invoke the PAR step again manually:
 
-| Field | Description |
-|---|---|
-| `walletAttestationResponse` | Wallet attestation JWT + key pairs |
-| `authorizationServer` | `iss` from the issuer entity statement |
-| `pushedAuthorizationRequestEndpoint` | URL of the PAR endpoint |
-| `credentialIssuer` | Base URL of the credential issuer |
+| Field                                | Description                            |
+| ------------------------------------ | -------------------------------------- |
+| `walletAttestationResponse`          | Wallet attestation JWT + key pairs     |
+| `authorizationServer`                | `iss` from the issuer entity statement |
+| `pushedAuthorizationRequestEndpoint` | URL of the PAR endpoint                |
+| `credentialIssuer`                   | Base URL of the credential issuer      |
 
 > **Important:** `runThroughPar()` starts the flow from scratch. Do **not** call it more than once per test suite — both calls would re-issue a PAR request, and subsequent steps may break because the authorization server would see a duplicate.
 
@@ -163,9 +163,10 @@ The sections below cover each technique used in the spec.
 
 ### Technique A — Override the JWT Signing Callback (`withSignJwtOverride`)
 
-Use this when you need to change *how* the Request Object JWT is signed. `withSignJwtOverride` returns a new step class with the `signJwt` callback replaced — all other callbacks (`generateRandom`, `hash`) are preserved.
+Use this when you need to change _how_ the Request Object JWT is signed. `withSignJwtOverride` returns a new step class with the `signJwt` callback replaced — all other callbacks (`generateRandom`, `hash`) are preserved.
 
 **Import:**
+
 ```typescript
 import {
   signWithWrongKey,
@@ -194,7 +195,10 @@ test("CI_015: Request Object Signature Validation | ...", async () => {
     expect(result.success).toBe(false);
     testSuccess = true;
   } finally {
-    log.testCompleted("Issuer correctly rejected PAR with invalid signature", testSuccess);
+    log.testCompleted(
+      "Issuer correctly rejected PAR with invalid signature",
+      testSuccess,
+    );
   }
 });
 ```
@@ -283,9 +287,10 @@ const result = await runParStep(
 
 ### Technique B — Override PAR Request Options (`withParOverrides`)
 
-Use this when you need to change a field in the PAR request *body* (not the JWT signing logic). `withParOverrides` spreads `Partial<CreatePushedAuthorizationRequestOptions>` over the computed defaults.
+Use this when you need to change a field in the PAR request _body_ (not the JWT signing logic). `withParOverrides` spreads `Partial<CreatePushedAuthorizationRequestOptions>` over the computed defaults.
 
 **Import:**
+
 ```typescript
 import { withParOverrides } from "#/helpers/par-validation-helpers";
 ```
@@ -300,7 +305,7 @@ const result = await runParStep(
 );
 ```
 
-The step sends the normal JWT (with `client_id` equal to the wallet attestation `kid`) but sets a *different* `client_id` in the POST body. The issuer must detect the mismatch and reject.
+The step sends the normal JWT (with `client_id` equal to the wallet attestation `kid`) but sets a _different_ `client_id` in the POST body. The issuer must detect the mismatch and reject.
 
 #### CI_022 — Wrong `aud` claim
 
@@ -355,9 +360,10 @@ expect(secondResult.success).toBe(false);
 
 ### Technique C — Fake Wallet Attestation (`createFakeAttestationResponse`)
 
-Use this when you need to test that the issuer validates the *trust chain* embedded in the wallet attestation.
+Use this when you need to test that the issuer validates the _trust chain_ embedded in the wallet attestation.
 
 **Import:**
+
 ```typescript
 import { createFakeAttestationResponse } from "#/helpers/par-validation-helpers";
 ```
@@ -385,6 +391,7 @@ The `runParStep` helper accepts an optional `attestationOverride` as its second 
 Use this to test `exp` and `iat` claim validation without actually waiting for tokens to expire.
 
 **Import:**
+
 ```typescript
 import { shiftClock } from "#/helpers";
 import { afterEach, vi } from "vitest";
@@ -401,7 +408,9 @@ test("CI_025: Token Expiration | ...", async () => {
     // Freeze time 10 minutes in the past so the SDK produces an already-expired JWT
     shiftClock(-10 * 60 * 1000);
 
-    const result = await runParStep(testConfig.pushedAuthorizationRequestStepClass);
+    const result = await runParStep(
+      testConfig.pushedAuthorizationRequestStepClass,
+    );
 
     vi.useRealTimers();
 
@@ -436,7 +445,7 @@ A JWT issued 6 minutes ago has an `iat` that exceeds the 5-minute acceptance win
 
 ### Technique E — Custom Fetch Injection (CI_023)
 
-Some negative tests require mutating the HTTP request *after* the SDK has built it. The pattern is to wrap the global `fetch` with a custom function that intercepts and modifies the request body before forwarding it.
+Some negative tests require mutating the HTTP request _after_ the SDK has built it. The pattern is to wrap the global `fetch` with a custom function that intercepts and modifies the request body before forwarding it.
 
 #### CI_023 — Inject a `request_uri` parameter (forbidden by RFC 9126)
 
@@ -481,7 +490,10 @@ test("CI_023: Request URI Parameter Rejection | ...", async () => {
   const customFetch: typeof fetch = async (input, init) => {
     if (init?.body != null) {
       const params = new URLSearchParams(init.body.toString());
-      params.set("request_uri", "urn:ietf:params:oauth:request_uri:ci-023-test");
+      params.set(
+        "request_uri",
+        "urn:ietf:params:oauth:request_uri:ci-023-test",
+      );
       return originalFetch(input, { ...init, body: params.toString() });
     }
     return originalFetch(input, init);
@@ -492,7 +504,10 @@ test("CI_023: Request URI Parameter Rejection | ...", async () => {
   try {
     await fetchPushedAuthorizationResponse({
       callbacks: { fetch: customFetch },
-      clientAttestationDPoP: await createFreshPop({ authorizationServer, walletAttestationResponse }),
+      clientAttestationDPoP: await createFreshPop({
+        authorizationServer,
+        walletAttestationResponse,
+      }),
       pushedAuthorizationRequest: signed,
       pushedAuthorizationRequestEndpoint,
       walletAttestation: walletAttestationResponse.attestation,
@@ -516,6 +531,7 @@ Note that this test calls `fetchPushedAuthorizationResponse` directly (from `@pa
 The `OAuth-Client-Attestation-PoP` (PoP) header is a separate JWT from the Request Object. Use `buildTamperedPopJwt()` to produce PoP variants with deviant properties.
 
 **Import:**
+
 ```typescript
 import { buildTamperedPopJwt } from "#/helpers/par-validation-helpers";
 ```
@@ -535,7 +551,7 @@ async function runParStepWithCustomPop(
     baseUrl: credentialIssuer,
     clientId: walletAttestationResponse.unitKey.publicKey.kid,
     credentialConfigurationIds: [testConfig.credentialConfigurationId],
-    popAttestation: customPopAttestation,   // ← injected directly
+    popAttestation: customPopAttestation, // ← injected directly
     pushedAuthorizationRequestEndpoint,
     walletAttestation: walletAttestationResponse,
   });
@@ -570,27 +586,27 @@ const tamperedPop = await buildTamperedPopJwt({
 #### CI_028c — Expired PoP
 
 ```typescript
-const pastIssuedAt  = new Date(Date.now() - 11 * 60 * 1000);
+const pastIssuedAt = new Date(Date.now() - 11 * 60 * 1000);
 const pastExpiresAt = new Date(Date.now() - 10 * 60 * 1000);
 
 const tamperedPop = await buildTamperedPopJwt({
   authorizationServer,
   clientAttestation: walletAttestationResponse.attestation,
   expiresAt: pastExpiresAt,
-  issuedAt:  pastIssuedAt,
+  issuedAt: pastIssuedAt,
   realUnitKey: walletAttestationResponse.unitKey.privateKey,
 });
 ```
 
 `buildTamperedPopJwt` options summary:
 
-| Option | Type | Effect |
-|---|---|---|
+| Option              | Type      | Effect                              |
+| ------------------- | --------- | ----------------------------------- |
 | `useWrongKey: true` | `boolean` | Sign with a fresh, unregistered key |
-| `wrongAud` | `string` | Override the `aud` claim |
-| `expiresAt` | `Date` | Override the `exp` claim |
-| `issuedAt` | `Date` | Override the `iat` claim |
-| `jti` | `string` | Fix the `jti` (for replay tests) |
+| `wrongAud`          | `string`  | Override the `aud` claim            |
+| `expiresAt`         | `Date`    | Override the `exp` claim            |
+| `issuedAt`          | `Date`    | Override the `iat` claim            |
+| `jti`               | `string`  | Fix the `jti` (for replay tests)    |
 
 ---
 
@@ -614,21 +630,21 @@ pnpm vitest run ../my-example/my-par-validation.issuance.spec.ts
 
 ## Decision Guide: Which Technique to Use?
 
-| What you want to deviate | Technique | Helper |
-|---|---|---|
-| Change the JWT signing key | A | `withSignJwtOverride` + `signWithWrongKey()` |
-| Declare one alg, sign with another | A | `withSignJwtOverride` + `signWithMismatchedAlgorithm()` |
-| Wrong `kid` in JWS header | A | `withSignJwtOverride` + `signWithWrongKid()` |
-| Mutate a claim after signing | A | `withSignJwtOverride` + `signThenTamperPayload()` |
-| Forbidden algorithm (HS256) | A | `withSignJwtOverride` + `signWithHS256()` |
-| Wrong `iss` claim | A | `withSignJwtOverride` + `signWithCustomIss()` |
-| Wrong field in PAR POST body | B | `withParOverrides({ field: value })` |
-| Missing mandatory parameter | B | `withParOverrides({ param: undefined as unknown as T })` |
-| Fixed `jti` for replay tests | B | `withParOverrides({ jti: FIXED_JTI })` |
-| Unregistered / fake attestation | C | `createFakeAttestationResponse()` as `attestationOverride` |
-| Expired `exp` or future `iat` | D | `shiftClock(±offset)` |
-| Inject extra field into HTTP body | E | Custom `fetch` wrapper |
-| Tampered PoP JWT | F | `buildTamperedPopJwt({ ...options })` + `runParStepWithCustomPop()` |
+| What you want to deviate           | Technique | Helper                                                              |
+| ---------------------------------- | --------- | ------------------------------------------------------------------- |
+| Change the JWT signing key         | A         | `withSignJwtOverride` + `signWithWrongKey()`                        |
+| Declare one alg, sign with another | A         | `withSignJwtOverride` + `signWithMismatchedAlgorithm()`             |
+| Wrong `kid` in JWS header          | A         | `withSignJwtOverride` + `signWithWrongKid()`                        |
+| Mutate a claim after signing       | A         | `withSignJwtOverride` + `signThenTamperPayload()`                   |
+| Forbidden algorithm (HS256)        | A         | `withSignJwtOverride` + `signWithHS256()`                           |
+| Wrong `iss` claim                  | A         | `withSignJwtOverride` + `signWithCustomIss()`                       |
+| Wrong field in PAR POST body       | B         | `withParOverrides({ field: value })`                                |
+| Missing mandatory parameter        | B         | `withParOverrides({ param: undefined as unknown as T })`            |
+| Fixed `jti` for replay tests       | B         | `withParOverrides({ jti: FIXED_JTI })`                              |
+| Unregistered / fake attestation    | C         | `createFakeAttestationResponse()` as `attestationOverride`          |
+| Expired `exp` or future `iat`      | D         | `shiftClock(±offset)`                                               |
+| Inject extra field into HTTP body  | E         | Custom `fetch` wrapper                                              |
+| Tampered PoP JWT                   | F         | `buildTamperedPopJwt({ ...options })` + `runParStepWithCustomPop()` |
 
 ---
 

@@ -29,7 +29,6 @@ const testConfigs = await defineIssuanceTest("MyNegativeTests");
 
 testConfigs.forEach((baseConfig) => {
   describe(`[${baseConfig.name}] Comprehensive PAR Validation`, () => {
-
     // Variant 1: Signed with wrong key
     const wrongKeyConfig = IssuerTestConfiguration.createCustom({
       ...baseConfig,
@@ -43,7 +42,7 @@ testConfigs.forEach((baseConfig) => {
     const log = orchestrator.getLog();
 
     let parResponse: PushedAuthorizationRequestResponse;
-    
+
     beforeAll(async () => {
       const result = await orchestrator.issuance();
       parResponse = result.pushedAuthorizationRequestResponse;
@@ -52,10 +51,9 @@ testConfigs.forEach((baseConfig) => {
     test(`Negative test`, () => {
       let testSuccess = false;
       try {
-        expect(
-          parResponse.success,
-          "PAR must fail with plain challenge"
-        ).toBe(false);
+        expect(parResponse.success, "PAR must fail with plain challenge").toBe(
+          false,
+        );
         testSuccess = true;
       } finally {
         log.testCompleted("CI_010", testSuccess);
@@ -88,7 +86,6 @@ const testConfigs = await defineIssuanceTest("MyNegativeTests");
 
 testConfigs.forEach((baseConfig) => {
   describe(`[${baseConfig.name}] Comprehensive PAR Validation`, () => {
-
     // Variant 1: Signed with wrong key
     const wrongKeyConfig = IssuerTestConfiguration.createCustom({
       ...baseConfig,
@@ -118,7 +115,7 @@ testConfigs.forEach((baseConfig) => {
       const log = orchestrator.getLog();
 
       let parResponse: PushedAuthorizationRequestResponse;
-      
+
       beforeAll(async () => {
         const result = await orchestrator.issuance();
         parResponse = result.pushedAuthorizationRequestResponse;
@@ -127,10 +124,7 @@ testConfigs.forEach((baseConfig) => {
       test(`Negative test: ${name}`, () => {
         let testSuccess = false;
         try {
-          expect(
-            parResponse.success,
-            `PAR must fail with ${name}`
-          ).toBe(false);
+          expect(parResponse.success, `PAR must fail with ${name}`).toBe(false);
           testSuccess = true;
         } finally {
           log.testCompleted("CI_010", testSuccess);
@@ -143,19 +137,17 @@ testConfigs.forEach((baseConfig) => {
 
 ---
 
-
-
 ### 1.3 Run the Flow Up to a Specific Step
 
 For negative tests that target a **specific step** (e.g., the credential request), you don't need to re-run the entire flow for each test case. The orchestrator exposes three `runThrough*` methods that execute the flow up to a checkpoint and return the context needed to run the subsequent step manually.
 
 #### Available checkpoints
 
-| Method | Runs steps | Returns context for |
-|---|---|---|
-| `runThroughPar()` | Fetch Metadata → PAR | Token, Credential, or custom PAR re-run |
-| `runThroughAuthorize()` | Fetch Metadata → PAR → Authorize | Token, Credential |
-| `runThroughToken()` | Fetch Metadata → PAR → Authorize → Token | Nonce, Credential |
+| Method                  | Runs steps                               | Returns context for                     |
+| ----------------------- | ---------------------------------------- | --------------------------------------- |
+| `runThroughPar()`       | Fetch Metadata → PAR                     | Token, Credential, or custom PAR re-run |
+| `runThroughAuthorize()` | Fetch Metadata → PAR → Authorize         | Token, Credential                       |
+| `runThroughToken()`     | Fetch Metadata → PAR → Authorize → Token | Nonce, Credential                       |
 
 > **Warning:** Each `runThrough*` method starts the flow **from scratch** (step 1). Do **not** call `runThroughPar()` and then `runThroughToken()` on the same orchestrator instance — both will re-execute PAR from the beginning, producing duplicate requests.
 
@@ -205,7 +197,8 @@ testConfigs.forEach((testConfig) => {
       const ctx = await orchestrator.runThroughPar();
 
       walletAttestationResponse = ctx.walletAttestationResponse;
-      pushedAuthorizationRequestEndpoint = ctx.pushedAuthorizationRequestEndpoint;
+      pushedAuthorizationRequestEndpoint =
+        ctx.pushedAuthorizationRequestEndpoint;
       authorizationServer = ctx.authorizationServer;
     });
 
@@ -216,7 +209,9 @@ testConfigs.forEach((testConfig) => {
         authorizationServer,
         callbacks: {
           ...partialCallbacks,
-          signJwt: signJwtCallback([walletAttestationResponse.unitKey.privateKey]),
+          signJwt: signJwtCallback([
+            walletAttestationResponse.unitKey.privateKey,
+          ]),
         },
         clientAttestation: walletAttestationResponse.attestation,
       });
@@ -248,7 +243,9 @@ testConfigs.forEach((testConfig) => {
             signWithWrongKey(),
           ),
         );
-        expect(result.success, "PAR must be rejected with wrong key").toBe(false);
+        expect(result.success, "PAR must be rejected with wrong key").toBe(
+          false,
+        );
         testSuccess = true;
       } finally {
         baseLog.testCompleted("CI_015", testSuccess);
@@ -278,27 +275,27 @@ testConfigs.forEach((testConfig) => {
 
 **`RunThroughParContext`** — returned by `runThroughPar()`:
 
-| Field | Type | Description |
-|---|---|---|
-| `authorizationServer` | `string` | `iss` from the issuer's entity statement |
-| `credentialIssuer` | `string` | Base URL of the credential issuer |
-| `fetchMetadataResponse` | `FetchMetadataStepResponse` | Full metadata response including `entityStatementClaims` |
-| `popAttestation` | `string` | The OAuth-Client-Attestation-PoP JWT generated during PAR |
-| `pushedAuthorizationRequestEndpoint` | `string` | Endpoint URL for the PAR request |
-| `pushedAuthorizationRequestResponse` | `PushedAuthorizationRequestResponse` | PAR step result |
-| `walletAttestationResponse` | `AttestationResponse` | Wallet attestation with key pairs |
+| Field                                | Type                                 | Description                                               |
+| ------------------------------------ | ------------------------------------ | --------------------------------------------------------- |
+| `authorizationServer`                | `string`                             | `iss` from the issuer's entity statement                  |
+| `credentialIssuer`                   | `string`                             | Base URL of the credential issuer                         |
+| `fetchMetadataResponse`              | `FetchMetadataStepResponse`          | Full metadata response including `entityStatementClaims`  |
+| `popAttestation`                     | `string`                             | The OAuth-Client-Attestation-PoP JWT generated during PAR |
+| `pushedAuthorizationRequestEndpoint` | `string`                             | Endpoint URL for the PAR request                          |
+| `pushedAuthorizationRequestResponse` | `PushedAuthorizationRequestResponse` | PAR step result                                           |
+| `walletAttestationResponse`          | `AttestationResponse`                | Wallet attestation with key pairs                         |
 
 **`RunThroughAuthorizeContext`** — returned by `runThroughAuthorize()` (extends PAR context):
 
-| Field | Type | Description |
-|---|---|---|
-| `authorizationEndpoint` | `string` | Authorization endpoint URL |
-| `authorizeResponse` | `AuthorizeStepResponse` | Authorization step result |
+| Field                   | Type                    | Description                |
+| ----------------------- | ----------------------- | -------------------------- |
+| `authorizationEndpoint` | `string`                | Authorization endpoint URL |
+| `authorizeResponse`     | `AuthorizeStepResponse` | Authorization step result  |
 
 **`RunThroughTokenContext`** — returned by `runThroughToken()` (extends Authorize context):
 
-| Field | Type | Description |
-|---|---|---|
+| Field           | Type                   | Description                                |
+| --------------- | ---------------------- | ------------------------------------------ |
 | `tokenResponse` | `TokenRequestResponse` | Token step result including `access_token` |
 
 ---
@@ -312,6 +309,7 @@ PAR helpers live in `#/helpers/par-validation-helpers.ts` and override the `Push
 Override any field in the PAR request options.
 
 **Signature:**
+
 ```typescript
 withParOverrides(
   StepClass: typeof PushedAuthorizationRequestDefaultStep,
@@ -320,6 +318,7 @@ withParOverrides(
 ```
 
 **Example 1: Wrong PKCE challenge method**
+
 ```typescript
 import {
   withParOverrides,
@@ -334,6 +333,7 @@ const WrongChallengeMethodStep = withParOverrides(
 ```
 
 **Example 2: Custom client ID**
+
 ```typescript
 const CustomClientIdStep = withParOverrides(
   PushedAuthorizationRequestDefaultStep,
@@ -342,12 +342,13 @@ const CustomClientIdStep = withParOverrides(
 ```
 
 **Example 3: Multiple overrides**
+
 ```typescript
 const MultiOverrideStep = withParOverrides(
   PushedAuthorizationRequestDefaultStep,
   {
     code_challenge_method: "plain",
-    response_type: "code id_token",  // wrong value
+    response_type: "code id_token", // wrong value
   },
 );
 ```
@@ -359,6 +360,7 @@ Replace **only** the JWT signing callback, preserving `generateRandom` and `hash
 **Important:** Always use this (not `withParOverrides({ callbacks: ... })`) because a shallow merge would silently drop `generateRandom` and `hash`, causing runtime failures.
 
 **Signature:**
+
 ```typescript
 withSignJwtOverride(
   StepClass: typeof PushedAuthorizationRequestDefaultStep,
@@ -367,6 +369,7 @@ withSignJwtOverride(
 ```
 
 **Example: Sign with wrong key**
+
 ```typescript
 import {
   withSignJwtOverride,
@@ -407,11 +410,13 @@ const step = withSignJwtOverride(
 Signs with HMAC-SHA256 (symmetric algorithm). **Forbidden by IT-Wallet spec** — issuers must reject.
 
 **Signature:**
+
 ```typescript
 signWithHS256(secret: string): SignJwtCallback
 ```
 
 **Example:**
+
 ```typescript
 import { signWithHS256 } from "#/helpers/par-validation-helpers";
 
@@ -430,6 +435,7 @@ const step = withSignJwtOverride(
 Signs with one algorithm (e.g., `ES384`) but declares another in the JWT header (e.g., `ES256`).
 
 **Signature:**
+
 ```typescript
 signWithMismatchedAlgorithm(
   headerAlg: "ES256" | "ES384" | "ES512" | "HS256" | "RS256",
@@ -438,6 +444,7 @@ signWithMismatchedAlgorithm(
 ```
 
 **Example:**
+
 ```typescript
 import { signWithMismatchedAlgorithm } from "#/helpers/par-validation-helpers";
 
@@ -457,6 +464,7 @@ const step = withSignJwtOverride(
 Sign with the real key but override the `alg` header to an unexpected value.
 
 **Signature:**
+
 ```typescript
 signWithWrongAlgHeader(
   alg: "ES256" | "ES384" | "ES512" | "HS256" | "RS256",
@@ -466,6 +474,7 @@ signWithWrongAlgHeader(
 ```
 
 **Example:**
+
 ```typescript
 import { signWithWrongAlgHeader } from "#/helpers/par-validation-helpers";
 
@@ -484,6 +493,7 @@ const step = withSignJwtOverride(
 Sign with the real key but use a wrong `kid` in the JWS header.
 
 **Example:**
+
 ```typescript
 import { signWithWrongKid } from "#/helpers/par-validation-helpers";
 
@@ -500,6 +510,7 @@ const step = withSignJwtOverride(
 Sign the JWT normally, then mutate a claim in the payload **without re-signing** (breaking signature integrity).
 
 **Example:**
+
 ```typescript
 import { signThenTamperPayload } from "#/helpers/par-validation-helpers";
 
@@ -510,7 +521,7 @@ const step = withSignJwtOverride(
     realPrivateKey,
     realPublicKey,
     "iss",
-    "https://wrong-issuer.example.com"
+    "https://wrong-issuer.example.com",
   ),
 );
 ```
@@ -524,6 +535,7 @@ const step = withSignJwtOverride(
 Sign with the real key but inject a custom `iss` claim.
 
 **Example:**
+
 ```typescript
 import { signWithCustomIss } from "#/helpers/par-validation-helpers";
 
@@ -532,7 +544,7 @@ const step = withSignJwtOverride(
   signWithCustomIss(
     "https://wrong-issuer.example.com",
     realPrivateKey,
-    realPublicKey
+    realPublicKey,
   ),
 );
 ```
@@ -550,6 +562,7 @@ Credential helpers live in `#/helpers/credential-validation-helpers.ts` and over
 Override any field in the credential request options.
 
 **Signature:**
+
 ```typescript
 withCredentialRequestOverrides(
   StepClass: typeof CredentialRequestDefaultStep,
@@ -558,14 +571,13 @@ withCredentialRequestOverrides(
 ```
 
 **Example: Custom format**
+
 ```typescript
-import {
-  withCredentialRequestOverrides,
-} from "#/helpers/credential-validation-helpers";
+import { withCredentialRequestOverrides } from "#/helpers/credential-validation-helpers";
 
 const CustomFormatStep = withCredentialRequestOverrides(
   CredentialRequestDefaultStep,
-  { format: "mso_mdoc" },  // override format
+  { format: "mso_mdoc" }, // override format
 );
 ```
 
@@ -576,6 +588,7 @@ const CustomFormatStep = withCredentialRequestOverrides(
 Replace only the JWT signing callback for the credential proof.
 
 **Signature:**
+
 ```typescript
 withCredentialSignJwtOverride(
   StepClass: typeof CredentialRequestDefaultStep,
@@ -584,6 +597,7 @@ withCredentialSignJwtOverride(
 ```
 
 **Example: Sign with HS256**
+
 ```typescript
 import {
   withCredentialSignJwtOverride,
@@ -601,6 +615,7 @@ const HS256ProofStep = withCredentialSignJwtOverride(
 ### 4.3 Credential Proof Signing Helpers
 
 #### `signWithHS256(secret)`
+
 Sign the credential proof with HS256 (forbidden).
 
 ```typescript
@@ -615,6 +630,7 @@ const step = withCredentialSignJwtOverride(
 ---
 
 #### `signWithWrongKey()`
+
 Sign with a fresh, unrelated key — signature won't verify.
 
 ```typescript
@@ -629,9 +645,11 @@ const step = withCredentialSignJwtOverride(
 ---
 
 #### `signWithoutClaim(claim, realPrivateKey, realPublicKey)`
+
 Remove a required claim from the JWT payload before signing.
 
 **Example: Missing nonce**
+
 ```typescript
 import { signWithoutClaim } from "#/helpers/credential-validation-helpers";
 
@@ -644,6 +662,7 @@ const MissingNonceStep = withCredentialSignJwtOverride(
 ---
 
 #### `signWithPrivateKeyInHeader(keyPair)`
+
 Embed the private key `d` parameter in the JWT `jwk` header (forbidden).
 
 ```typescript
@@ -660,15 +679,17 @@ const step = withCredentialSignJwtOverride(
 ---
 
 #### `signWithWrongTyp(typ, realPrivateKey, realPublicKey)`
+
 Override the `typ` header claim.
 
 **Example:**
+
 ```typescript
 import { signWithWrongTyp } from "#/helpers/credential-validation-helpers";
 
 const WrongTypStep = withCredentialSignJwtOverride(
   CredentialRequestDefaultStep,
-  signWithWrongTyp("JWT", realPrivateKey, realPublicKey),  // wrong typ
+  signWithWrongTyp("JWT", realPrivateKey, realPublicKey), // wrong typ
 );
 ```
 
@@ -677,6 +698,7 @@ const WrongTypStep = withCredentialSignJwtOverride(
 ### 4.4 DPoP Proof Helpers
 
 #### `withAlgNoneDPoP(StepClass)`
+
 Send a DPoP proof with `alg: "none"` (unsigned).
 
 ```typescript
@@ -690,6 +712,7 @@ const step = withAlgNoneDPoP(CredentialRequestDefaultStep);
 ---
 
 #### `withBadSignatureDPoP(StepClass)`
+
 Send a DPoP signed with key A but claiming key B in the header.
 
 ```typescript
@@ -703,6 +726,7 @@ const step = withBadSignatureDPoP(CredentialRequestDefaultStep);
 ---
 
 #### `withDPoPSignedByWrongKey(StepClass)`
+
 Send a DPoP signed by a completely different key (not the wallet's unit key).
 
 ```typescript
@@ -720,6 +744,7 @@ const step = withDPoPSignedByWrongKey(CredentialRequestDefaultStep);
 ### When to Use Factory Helpers
 
 ✅ **Good use cases:**
+
 - Flip a single boolean field
 - Change one enum value
 - Inject wrong JWT signing callback
@@ -731,6 +756,7 @@ const step = withDPoPSignedByWrongKey(CredentialRequestDefaultStep);
 ### When to Write Full Step Classes
 
 ❌ **When factory helpers are insufficient:**
+
 - Multi-step logic with state
 - Complex calculations before sending request
 - Post-processing response data
@@ -760,10 +786,9 @@ const TestStep = withParOverrides(...);
 
 ```typescript
 // ✅ Add a comment explaining why the test should fail
-const step = withParOverrides(
-  PushedAuthorizationRequestDefaultStep,
-  { code_challenge_method: "plain" },
-); // Per PKCE RFC 7636, only S256 is allowed; plain is deprecated and rejected
+const step = withParOverrides(PushedAuthorizationRequestDefaultStep, {
+  code_challenge_method: "plain",
+}); // Per PKCE RFC 7636, only S256 is allowed; plain is deprecated and rejected
 
 test("CI_010 — PAR rejects plain PKCE challenge", () => {
   expect(parResponse.success, "plain method must be rejected").toBe(false);
@@ -777,13 +802,21 @@ For complex negative test matrices, consider multiple `describe` blocks:
 ```typescript
 // ✅ Clearer structure
 describe("PAR Signature Tests", () => {
-  test("wrong key", () => { /* ... */ });
-  test("HS256 algorithm", () => { /* ... */ });
+  test("wrong key", () => {
+    /* ... */
+  });
+  test("HS256 algorithm", () => {
+    /* ... */
+  });
 });
 
 describe("PAR PKCE Tests", () => {
-  test("plain method", () => { /* ... */ });
-  test("missing challenge", () => { /* ... */ });
+  test("plain method", () => {
+    /* ... */
+  });
+  test("missing challenge", () => {
+    /* ... */
+  });
 });
 ```
 
@@ -811,17 +844,17 @@ const wrongChallengeConfig = createWrongChallengeConfig(baseConfig);
 
 ## Summary
 
-| Helper | Use Case | Example |
-|---|---|---|
-| `withParOverrides` | Override PAR options | `{ code_challenge_method: "plain" }` |
-| `withSignJwtOverride` | Replace JWT signing callback | `signWithWrongKey()` |
-| `signWithWrongKey` | Sign with unrelated key | Signature validation fails |
-| `signWithHS256` | Use symmetric algorithm | Issuer rejects non-asymmetric |
-| `signWithMismatchedAlgorithm` | Declare one alg, sign with another | Header vs. actual mismatch |
-| `withCredentialRequestOverrides` | Override credential options | `{ format: "mso_mdoc" }` |
-| `withAlgNoneDPoP` | Send unsigned DPoP | `alg: "none"` in header |
-| `withBadSignatureDPoP` | Sign with wrong key in header | Signature doesn't verify |
-| `signWithoutClaim` | Remove required JWT claim | Missing `nonce` in proof |
+| Helper                           | Use Case                           | Example                              |
+| -------------------------------- | ---------------------------------- | ------------------------------------ |
+| `withParOverrides`               | Override PAR options               | `{ code_challenge_method: "plain" }` |
+| `withSignJwtOverride`            | Replace JWT signing callback       | `signWithWrongKey()`                 |
+| `signWithWrongKey`               | Sign with unrelated key            | Signature validation fails           |
+| `signWithHS256`                  | Use symmetric algorithm            | Issuer rejects non-asymmetric        |
+| `signWithMismatchedAlgorithm`    | Declare one alg, sign with another | Header vs. actual mismatch           |
+| `withCredentialRequestOverrides` | Override credential options        | `{ format: "mso_mdoc" }`             |
+| `withAlgNoneDPoP`                | Send unsigned DPoP                 | `alg: "none"` in header              |
+| `withBadSignatureDPoP`           | Sign with wrong key in header      | Signature doesn't verify             |
+| `signWithoutClaim`               | Remove required JWT claim          | Missing `nonce` in proof             |
 
 ---
 

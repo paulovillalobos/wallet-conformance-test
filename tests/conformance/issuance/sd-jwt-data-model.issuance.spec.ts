@@ -1,6 +1,13 @@
 /* eslint-disable max-lines-per-function */
 
 import { defineIssuanceTest } from "#/config/test-metadata";
+import {
+  type DataModelApplicability,
+  parseIssuedCredentials,
+  requireDataModelApplicability,
+  resolveDataModelApplicability,
+  sdJwtFormatsFor,
+} from "#/helpers/data-model-helpers";
 import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
 import { useTestSummary } from "#/helpers/use-test-summary";
 import {
@@ -40,12 +47,34 @@ testConfigs.forEach((testConfig) => {
     let credentialResponse: CredentialRequestResponse;
     let credentialIssuer: string;
     let ioWalletSdkConfig: IoWalletSdkConfig;
+    let applicability: DataModelApplicability;
+    let declaredFormat: string | undefined;
 
     // -----------------------------------------------------------------------
     // Shared setup – run once per credential type
     // -----------------------------------------------------------------------
 
     beforeAll(async () => {
+      // Set before the format decision: CI_133 reads it whether or not the
+      // suite applies.
+      ioWalletSdkConfig = new IoWalletSdkConfig({
+        itWalletSpecsVersion: orchestrator.getConfig().wallet.wallet_version,
+      });
+
+      // The configuration's declared format decides whether this suite
+      // applies; a configuration of another format is not issued here.
+      declaredFormat = await orchestrator.fetchCredentialConfigurationFormat();
+      applicability = resolveDataModelApplicability({
+        configurationId: testConfig.credentialConfigurationId,
+        format: declaredFormat,
+        suite: "SD-JWT VC",
+        suiteFormats: sdJwtFormatsFor(
+          orchestrator.getConfig().wallet.wallet_version,
+        ),
+        walletVersion: orchestrator.getConfig().wallet.wallet_version,
+      });
+      if (!applicability.applies) return;
+
       const result = await orchestrator.issuance();
       assertIssuanceFlowSuccess(result);
 
@@ -72,10 +101,6 @@ testConfigs.forEach((testConfig) => {
       }
 
       credentialIssuer = credentialIssuerParseResult.data;
-
-      ioWalletSdkConfig = new IoWalletSdkConfig({
-        itWalletSpecsVersion: orchestrator.getConfig().wallet.wallet_version,
-      });
     });
 
     useTestSummary(baseLog, testConfig.name);
@@ -84,19 +109,21 @@ testConfigs.forEach((testConfig) => {
     // Helper: extract SD-JWT VC credentials from the issuance response
     // -----------------------------------------------------------------------
 
-    async function getSdJwtCredentials(): Promise<string[]> {
-      const result: string[] = [];
-      for (const credObj of getCredentialResponseCredentials(
-        credentialResponse.response,
-      )) {
-        try {
-          await SDJwt.extractJwt(credObj.credential);
-          result.push(credObj.credential);
-        } catch {
-          // non-SD-JWT (e.g. mdoc-CBOR) — skip silently
-        }
-      }
-      return result;
+    async function getSdJwtCredentials(
+      skip: (note?: string) => never,
+    ): Promise<string[]> {
+      requireDataModelApplicability(applicability, skip);
+      return parseIssuedCredentials(
+        getCredentialResponseCredentials(credentialResponse.response).map(
+          ({ credential }) => credential,
+        ),
+        async (credential) => {
+          // throws for a credential that is not an SD-JWT
+          await SDJwt.extractJwt(credential);
+          return credential;
+        },
+        declaredFormat ?? "dc+sd-jwt",
+      );
     }
 
     // -----------------------------------------------------------------------
@@ -124,12 +151,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_120 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         const instance = new SDJwtVcInstance({ hasher: digest });
 
@@ -190,12 +212,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_121 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         const instance = new SDJwtVcInstance({ hasher: digest });
         const fetcher = fetchWithConfig(orchestrator.getConfig().network);
@@ -249,12 +266,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_122 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         const payloadSchema = z
           .object({
@@ -305,12 +317,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_123 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         const SUPPORTED_SD_HASH_ALGORITHMS = [
           "sha-256",
@@ -353,12 +360,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_124 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         // Claims that are expected to be present as plain (non-SD) keys
         const KNOWN_NON_SD_KEYS = new Set([
@@ -423,12 +425,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_125 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         const instance = new SDJwtVcInstance({ hasher: digest });
 
@@ -494,12 +491,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_126 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         const instance = new SDJwtVcInstance({ hasher: digest });
 
@@ -597,12 +589,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_127 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         const instance = new SDJwtVcInstance({ hasher: digest });
 
@@ -759,12 +746,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_128 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         let checkedCredentials = 0;
         const instance = new SDJwtVcInstance({ hasher: digest });
@@ -850,12 +832,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_129 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         let checkedCredentials = 0;
         const instance = new SDJwtVcInstance({ hasher: digest });
@@ -937,12 +914,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_130 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         for (const credentialJwt of sdJwtCredentials) {
           const parts = credentialJwt.split("~");
@@ -1000,12 +972,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_131 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         const SUPPORTED_SIGNING_ALGORITHMS = [
           "ES256",
@@ -1069,12 +1036,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_132 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         const instance = new SDJwtVcInstance({ hasher: digest });
 
@@ -1163,12 +1125,7 @@ testConfigs.forEach((testConfig) => {
           return;
         }
 
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_133 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         for (const credentialJwt of sdJwtCredentials) {
           const { payload } = decodeJwt(extractIssuerJwt(credentialJwt));
@@ -1228,12 +1185,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_134 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         const fetcher = fetchWithConfig(orchestrator.getConfig().network);
 
@@ -1300,12 +1252,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_134a skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         const fetcher = fetchWithConfig(orchestrator.getConfig().network);
 
@@ -1392,12 +1339,7 @@ testConfigs.forEach((testConfig) => {
 
       let testSuccess = false;
       try {
-        const sdJwtCredentials = await getSdJwtCredentials();
-        if (sdJwtCredentials.length === 0) {
-          log.debug("→ CI_135 skipped: no SD-JWT VC credentials found");
-          skip("no SD-JWT VC credentials found");
-          return;
-        }
+        const sdJwtCredentials = await getSdJwtCredentials(skip);
 
         const typeMetadataSchema = z
           .object({
