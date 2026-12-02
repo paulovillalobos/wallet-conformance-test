@@ -35,6 +35,31 @@ export function credentialFormatProblem(options: {
 }
 
 /**
+ * What is wrong with the notification_endpoint of the issuer metadata, or
+ * undefined. IT-Wallet 1.4.7 credential-issuer-metadata.rst:
+ * "notification_endpoint REQUIRED. It MUST be an HTTPs URL indicating the
+ * notification endpoint". 1.3 and 1.0 list it without REQUIRED (OpenID4VCI
+ * makes it OPTIONAL), so only an endpoint that is there is checked.
+ *
+ * @param notificationEndpoint - openid_credential_issuer.notification_endpoint
+ * @param walletVersion - The configured wallet_version
+ */
+export function notificationEndpointProblem(
+  notificationEndpoint: unknown,
+  walletVersion: string,
+): string | undefined {
+  if (notificationEndpoint === undefined) {
+    return walletVersion === "V1_4"
+      ? "The issuer metadata has no notification_endpoint: it is REQUIRED in IT-Wallet 1.4.7 (credential-issuer-metadata.rst)"
+      : undefined;
+  }
+  return typeof notificationEndpoint === "string" &&
+    notificationEndpoint.startsWith("https://")
+    ? undefined
+    : `The issuer metadata notification_endpoint ${JSON.stringify(notificationEndpoint)} is not an HTTPS URL (credential-issuer-metadata.rst)`;
+}
+
+/**
  * Parses every credential issued for a configuration whose format the
  * data-model suite covers. The issuer declared that format, so a credential
  * that does not parse, or no credential at all, is a failure of the check,

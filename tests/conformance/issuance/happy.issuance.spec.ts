@@ -4,7 +4,10 @@ import type { CredentialCompilationConfiguration } from "#/helpers/credential-co
 
 import { defineIssuanceTest } from "#/config/test-metadata";
 import { buildCredentialCompilationQuery } from "#/helpers/credential-compilation-query";
-import { credentialFormatProblem } from "#/helpers/data-model-helpers";
+import {
+  credentialFormatProblem,
+  notificationEndpointProblem,
+} from "#/helpers/data-model-helpers";
 import { assertIssuanceFlowSuccess } from "#/helpers/flow-assertion-helpers";
 import { fetchTrustedSubordinateStatement } from "#/helpers/shared-helpers";
 import { decodeJwtOrThrow } from "#/helpers/token-validation-helpers";
@@ -395,6 +398,14 @@ testConfigs.forEach((testConfig) => {
           expect(
             formatProblem,
             "The credential configuration under test must declare a format IT-Wallet allows",
+          ).toBeUndefined();
+          expect(
+            notificationEndpointProblem(
+              entityClaims?.metadata?.openid_credential_issuer
+                ?.notification_endpoint,
+              orchestrator.getConfig().wallet.wallet_version,
+            ),
+            "The issuer metadata must publish notification_endpoint as an HTTPS URL",
           ).toBeUndefined();
 
           testSuccess = true;

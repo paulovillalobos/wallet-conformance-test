@@ -1,6 +1,7 @@
 import {
   credentialFormatProblem,
   mdocFormats,
+  notificationEndpointProblem,
   parseIssuedCredentials,
   requireDataModelApplicability,
   resolveDataModelApplicability,
@@ -33,6 +34,27 @@ describe("credentialFormatProblem (CI_008)", () => {
     expect(problem(undefined)).toContain(
       "format is REQUIRED in credential_configurations_supported",
     );
+  });
+});
+
+describe("notificationEndpointProblem (CI_008)", () => {
+  it("requires notification_endpoint on V1_4 only", () => {
+    expect(notificationEndpointProblem(undefined, "V1_4")).toContain(
+      "REQUIRED in IT-Wallet 1.4.7",
+    );
+    expect(notificationEndpointProblem(undefined, "V1_3")).toBeUndefined();
+    expect(notificationEndpointProblem(undefined, "V1_0")).toBeUndefined();
+  });
+
+  it("requires an HTTPS URL when it is there", () => {
+    expect(
+      notificationEndpointProblem("https://issuer.example.org/n", "V1_4"),
+    ).toBeUndefined();
+    for (const version of ["V1_0", "V1_3", "V1_4"]) {
+      expect(
+        notificationEndpointProblem("http://issuer.example.org/n", version),
+      ).toContain("is not an HTTPS URL");
+    }
   });
 });
 
