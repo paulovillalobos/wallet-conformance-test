@@ -48,8 +48,10 @@ vi.mock("@/logic", async (importOriginal) => ({
       credential_types: ["dc_sd_jwt_mDL"],
     },
     logging: {},
+    presentation: { flow_type: "same-device" },
     report: { entity_name: state.entityName },
     steps_mapping: { mapping: state.stepsMapping },
+    wallet: { wallet_version: "V1_4" },
   }),
 }));
 
@@ -469,12 +471,33 @@ describe("ConformanceReporter: organization under test", () => {
     ]);
   });
 
+  it("records the flow of a presentation run, which a combined report needs", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const reporter = new ConformanceReporter("presentation");
+    await reporter.onTestRunStart();
+    reporter.onTestRunEnd([], [], "passed");
+    const db = state.db as DatabaseSync;
+    const session = getSession(db, getLatestSessionId(db) as string);
+
+    expect(session?.flowType).toBe("same-device");
+    expect(session?.credentialConfigurationIds).toBeUndefined();
+  });
+
   it("records no organization when report.entity_name is empty", async () => {
     const session = await run([
       { name: "CI_001: ok", result: { state: "passed" } },
     ]);
 
     expect(session?.organizationName).toBeUndefined();
+  });
+
+  it("records the wallet version and the tool version, which a combined report compares", async () => {
+    const session = await run([
+      { name: "CI_001: ok", result: { state: "passed" } },
+    ]);
+
+    expect(session?.walletVersion).toBe("V1_4");
+    expect(session?.toolVersion).toMatch(/^\d+\.\d+\.\d+/);
   });
 });
 

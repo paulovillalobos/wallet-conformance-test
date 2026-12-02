@@ -70,8 +70,12 @@ function initSchema(db: DatabaseSync): void {
   addMissingSessionColumns(db, {
     credential_configuration_ids: "TEXT",
     declarations: "TEXT",
+    flow_type: "TEXT",
     offered_configuration_ids: "TEXT",
     organization_name: "TEXT",
     selection: "TEXT",
+    target: "TEXT",
+    tool_version: "TEXT",
+    wallet_version: "TEXT",
   });
 }

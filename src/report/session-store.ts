@@ -11,6 +11,8 @@ import type {
 export interface SessionSummary {
   checksPerformed: number;
   closedAt?: string;
+  flowType?: string;
+  phase: Phase;
   runId: string;
   startedAt: string;
   status: "FAILED" | "INCOMPLETE" | "OPEN" | "PASSED";
@@ -30,6 +32,7 @@ interface SessionRow {
   credential_configuration_ids: null | string;
   declarations: null | string;
   entity_name: null | string;
+  flow_type: "cross-device" | "same-device" | null;
   id: string;
   offered_configuration_ids: null | string;
   organization_name: null | string;
@@ -37,6 +40,9 @@ interface SessionRow {
   selection: null | string;
   started_at: string;
   status: "FAILED" | "INCOMPLETE" | "OPEN" | "PASSED";
+  target: null | string;
+  tool_version: null | string;
+  wallet_version: null | string;
 }
 
 /**
@@ -116,11 +122,14 @@ export function createSession(
         credential_configuration_ids,
         declarations,
         entity_name,
+        flow_type,
         organization_name,
         phase,
-        status
+        status,
+        tool_version,
+        wallet_version
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
   ).run(
     session.id,
@@ -129,9 +138,12 @@ export function createSession(
     session.credentialConfigurationIds?.join(", ") ?? null,
     session.declarations?.join("; ") ?? null,
     session.entityName,
+    session.flowType ?? null,
     session.organizationName ?? null,
     session.phase,
     session.status,
+    session.toolVersion ?? null,
+    session.walletVersion ?? null,
   );
 }
 
@@ -175,7 +187,7 @@ export function getSession(
   const sessionRow = db
     .prepare(
       `
-        SELECT id, started_at, closed_at, credential_configuration_ids, declarations, entity_name, offered_configuration_ids, organization_name, phase, selection, status
+        SELECT id, started_at, closed_at, credential_configuration_ids, declarations, entity_name, flow_type, offered_configuration_ids, organization_name, phase, selection, status, target, tool_version, wallet_version
         FROM sessions
         WHERE id = ?
       `,
@@ -217,6 +229,7 @@ export function getSession(
       sessionRow.credential_configuration_ids?.split(", ") ?? undefined,
     declarations: sessionRow.declarations?.split("; ") ?? undefined,
     entityName: sessionRow.entity_name ?? "-",
+    flowType: sessionRow.flow_type ?? undefined,
     id: sessionRow.id,
     offeredConfigurationIds:
       sessionRow.offered_configuration_ids?.split(", ") ?? undefined,
@@ -225,6 +238,9 @@ export function getSession(
     selection: sessionRow.selection ?? undefined,
     startedAt: sessionRow.started_at,
     status: sessionRow.status,
+    target: sessionRow.target ?? undefined,
+    toolVersion: sessionRow.tool_version ?? undefined,
+    walletVersion: sessionRow.wallet_version ?? undefined,
   };
 }
 
@@ -248,17 +264,21 @@ export function listSessions(db: DatabaseSync): SessionSummary[] {
           s.started_at,
           s.closed_at,
           s.status,
+          s.phase,
+          s.flow_type,
           COUNT(c.id) AS checks_performed
         FROM sessions s
         LEFT JOIN checks c ON c.session_id = s.id
-        GROUP BY s.id, s.started_at, s.closed_at, s.status
+        GROUP BY s.id, s.started_at, s.closed_at, s.status, s.phase, s.flow_type
         ORDER BY s.started_at DESC
       `,
     )
     .all() as {
     checks_performed: number;
     closed_at: null | string;
+    flow_type: null | string;
     id: string;
+    phase: Phase;
     started_at: string;
     status: "FAILED" | "INCOMPLETE" | "OPEN" | "PASSED";
   }[];
@@ -266,6 +286,8 @@ export function listSessions(db: DatabaseSync): SessionSummary[] {
   return rows.map((row) => ({
     checksPerformed: row.checks_performed,
     closedAt: row.closed_at ?? undefined,
+    flowType: row.flow_type ?? undefined,
+    phase: row.phase,
     runId: row.id,
     startedAt: row.started_at,
     status: row.status,
@@ -305,4 +327,15 @@ export function updateSessionOfferedConfigurations(
   db.prepare(
     "UPDATE sessions SET offered_configuration_ids = ? WHERE id = ?",
   ).run(ids.join(", "), sessionId);
+}
+
+export function updateSessionTarget(
+  db: DatabaseSync,
+  sessionId: string,
+  target: string,
+): void {
+  db.prepare("UPDATE sessions SET target = ? WHERE id = ?").run(
+    target,
+    sessionId,
+  );
 }

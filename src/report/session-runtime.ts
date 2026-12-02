@@ -7,6 +7,7 @@ import {
   getLatestOpenSessionId,
   updateSessionEntityName,
   updateSessionOfferedConfigurations,
+  updateSessionTarget,
 } from "@/report/session-store";
 
 /**
@@ -92,6 +93,20 @@ export function recordSessionOfferedConfigurations(
   try {
     const sessionId = getLatestOpenSessionId(db, "issuance");
     if (sessionId) updateSessionOfferedConfigurations(db, sessionId, ids);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Records the Relying Party client_id with the open presentation session.
+ */
+export function recordSessionTarget(phase: Phase, target: string): void {
+  const db = openDb(resolveDbPath());
+
+  try {
+    const sessionId = getLatestOpenSessionId(db, phase);
+    if (sessionId) updateSessionTarget(db, sessionId, target);
   } finally {
     db.close();
   }

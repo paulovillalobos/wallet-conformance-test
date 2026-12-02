@@ -21,7 +21,10 @@ export interface ConformanceSession {
   // Operator settings the report states, e.g. issuance.credential_offer.
   declarations?: string[];
   entityName: string;
+  flowType?: "cross-device" | "same-device";
   id: string;
+  // A combined report: the runs it was made from (merge.ts).
+  mergedFrom?: string[];
   // Issuance: the configurations the Issuer metadata offers.
   offeredConfigurationIds?: string[];
   // report.entity_name ("Ente" in the report).
@@ -31,6 +34,10 @@ export interface ConformanceSession {
   selection?: string;
   startedAt: string;
   status: "FAILED" | "INCOMPLETE" | "OPEN" | "PASSED";
+  // Presentation: the Relying Party client_id.
+  target?: string;
+  toolVersion?: string;
+  walletVersion?: string;
 }
 
 export type Phase = "issuance" | "presentation";

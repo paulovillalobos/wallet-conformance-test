@@ -6,10 +6,14 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
-import type { ConformanceCheck } from "@/report/types";
+import type { ConformanceCheck, ConformanceSession } from "@/report/types";
 import type { Logger } from "@/types";
 
-import { createLogger, loadConfigWithHierarchy } from "@/logic";
+import {
+  createLogger,
+  loadConfigWithHierarchy,
+  readPackageVersion,
+} from "@/logic";
 import {
   getSkipWhenNote,
   isNotApplicableNote,
@@ -182,11 +186,14 @@ export class ConformanceReporter implements Reporter {
       credentialConfigurationIds: this.readCredentialConfigurationIds(),
       declarations: this.readDeclarations(),
       entityName: DEFAULT_ENTITY_NAME,
+      flowType: this.readFlowType(),
       id: this.sessionId,
       organizationName: this.readOrganizationName(),
       phase: this.testType,
       startedAt: new Date().toISOString(),
       status: "OPEN",
+      toolVersion: readPackageVersion(),
+      walletVersion: this.readWalletVersion(),
     });
 
     this.modulesNotRun = await this.findModulesNotRun(specifications);
@@ -488,6 +495,15 @@ export class ConformanceReporter implements Reporter {
     }
   }
 
+  private readFlowType(): ConformanceSession["flowType"] {
+    if (this.testType !== "presentation") return undefined;
+    try {
+      return loadConfigWithHierarchy().presentation.flow_type;
+    } catch {
+      return undefined;
+    }
+  }
+
   /**
    * The organization behind the solution under test, from report.entity_name,
    * recorded with the run so that its report shows the value the run used.
@@ -506,6 +522,14 @@ export class ConformanceReporter implements Reporter {
       return loadConfigWithHierarchy().steps_mapping?.mapping ?? {};
     } catch {
       return {};
+    }
+  }
+
+  private readWalletVersion(): string | undefined {
+    try {
+      return loadConfigWithHierarchy().wallet.wallet_version;
+    } catch {
+      return undefined;
     }
   }
 

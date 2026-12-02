@@ -74,9 +74,15 @@ export function formatGeneratedAt(iso: string): string {
  */
 export function resolveCoverageNotes(session: {
   checks: { requirementId: string; result: string }[];
+  mergedFrom?: string[];
   phase: Phase;
 }): string[] {
   if (session.phase !== "presentation") return [];
+  const merged = session.mergedFrom
+    ? [
+        `Rapporto combinato di due esecuzioni dello stesso Relying Party: ${session.mergedFrom.join(", ")}. I controlli di un solo flusso provengono dall'esecuzione di quel flusso (un fallimento o un errore dell'altra esecuzione resta); gli altri hanno il risultato peggiore delle due.`,
+      ]
+    : [];
 
   const legs = [
     { flow: "Same Device", flowType: "same-device", id: "RPR-84a" },
@@ -88,20 +94,24 @@ export function resolveCoverageNotes(session: {
   }));
   if (found.every((leg) => leg.check === undefined)) {
     return [
+      ...merged,
       "RPR-84 non valutato: il Relying Party deve supportare sia il flusso Same Device sia il Cross Device, e questa esecuzione non contiene i controlli RPR-84a/RPR-84b.",
     ];
   }
 
-  return found
-    .filter(
-      (leg) =>
-        leg.check === undefined ||
-        (leg.check.result !== "PASS" && leg.check.result !== "FAIL"),
-    )
-    .map(
-      (leg) =>
-        `Flusso ${leg.flow} non valutato (${leg.id}): RPR-84 richiede che il Relying Party supporti sia il flusso Same Device sia il Cross Device. Eseguire di nuovo con presentation.flow_type = ${leg.flowType}.`,
-    );
+  return [
+    ...merged,
+    ...found
+      .filter(
+        (leg) =>
+          leg.check === undefined ||
+          (leg.check.result !== "PASS" && leg.check.result !== "FAIL"),
+      )
+      .map(
+        (leg) =>
+          `Flusso ${leg.flow} non valutato (${leg.id}): RPR-84 richiede che il Relying Party supporti sia il flusso Same Device sia il Cross Device. Eseguire di nuovo con presentation.flow_type = ${leg.flowType} e combinare le due esecuzioni con wct report create <id> <formato> --with <id>.`,
+      ),
+  ];
 }
 
 /**

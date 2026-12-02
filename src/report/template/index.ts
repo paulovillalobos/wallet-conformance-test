@@ -53,6 +53,7 @@ function buildReportData(
   );
   // The tool implements part of the test plan: a complete verdict says how much.
   const testPlanCoverage = resolveTestPlanCoverage(session.phase);
+  const walletVersion = session.walletVersion ?? config?.wallet.wallet_version;
 
   return {
     checkCards: [...checks]
@@ -95,7 +96,9 @@ function buildReportData(
     // the run recorded from its Entity Configuration; wallet.wallet_name is the
     // wallet this tool simulates.
     solutionName: session.entityName,
-    specVersion: `Regole Tecniche ${config?.wallet.wallet_version.replace("_", ".")}`,
+    specVersion: walletVersion
+      ? `Regole Tecniche ${walletVersion.replace("_", ".")}`
+      : "-",
     statusLabel:
       complianceTier === "passed"
         ? `${statusLabel} (controlli implementati: ${testPlanCoverage.implemented.length} di ${testPlanCoverage.total} del piano di test ${testPlanCoverage.version})`
@@ -103,7 +106,7 @@ function buildReportData(
     subCaseNotes: resolveSubCaseNotes(checks),
     testPlanCoverage,
     totalChecks,
-    versionPill: `v${readPackageVersion()}`,
+    versionPill: `v${session.toolVersion ?? readPackageVersion()}`,
   };
 }
 

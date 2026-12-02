@@ -541,27 +541,43 @@ wct report ls
 Prints one row per recorded run:
 
 ```
-RUN ID                               STARTED AT               CLOSED AT                STATUS     CHECKS
-b3f2a1c0-...                         2026-06-17T10:00:00.000Z 2026-06-17T10:01:45.000Z PASSED     42
+RUN ID                               STARTED AT               CLOSED AT                STATUS     PHASE                       CHECKS
+b3f2a1c0-...                         2026-06-17T10:00:00.000Z 2026-06-17T10:01:45.000Z PASSED     issuance                    42
+4d7e9a12-...                         2026-06-17T11:00:00.000Z 2026-06-17T11:02:10.000Z INCOMPLETE presentation (same-device)  91
 ```
 
 ### Generating a Report
 
 ```bash
-wct report create <run_id|latest> <format> [--view <view>]
+wct report create <run_id|latest> <format> [--view <view>] [--with <run_id>]
 ```
 
-| Argument / Option  | Values                                     | Description                        |
-| ------------------ | ------------------------------------------ | ---------------------------------- |
-| `<run_id\|latest>` | UUID from `report list`, or `latest`       | Which run to generate a report for |
-| `<format>`         | `html`, `pdf`                              | Output file format                 |
-| `--view`           | `both` (default), `executive`, `technical` | Which view(s) to include           |
+| Argument / Option  | Values                                     | Description                                                   |
+| ------------------ | ------------------------------------------ | ------------------------------------------------------------- |
+| `<run_id\|latest>` | UUID from `report list`, or `latest`       | Which run to generate a report for                            |
+| `<format>`         | `html`, `pdf`                              | Output file format                                            |
+| `--view`           | `both` (default), `executive`, `technical` | Which view(s) to include                                      |
+| `--with`           | UUID from `report list`                    | Presentation only: the run of the other flow to combine with |
 
 The report file is written to the **current working directory**:
 
 ```
 conformance-report-<run_id>.<format>
+conformance-report-<run_id>-<other_run_id>.<format>   (with --with)
 ```
+
+#### Combining the Two Presentation Flows
+
+A presentation run tests one flow, the one `presentation.flow_type` selects, so it is never complete on its own: RPR-84 requires the Relying Party to support both the Same Device and the Cross Device Flow, and the checks of the other flow are `NOT_CONFIGURED`. Run the presentation suite once per flow against the same Relying Party, then combine the two runs in one report:
+
+```bash
+wct test:presentation --presentation-flow-type same-device
+wct test:presentation --presentation-flow-type cross-device
+wct report list                      # the PHASE column shows the flow of each run
+wct report create <same_device_run_id> html --with <cross_device_run_id>
+```
+
+The combined report takes RPR-84a, RPR-84b and the checks only one flow runs (RPR-01, RPR-19, RPR-28, RPR-83, RPR-112 and the redirect-uri tests RPR-29 to RPR-34, RPR-42 to RPR-45, RPR-56 to RPR-59, RPR-69 to RPR-72 from the Same Device run; RPR-84b from the Cross Device run) from the run of their flow. Every other check gets the worse result of the two runs: a failure in either run fails it, and a check left out by either run keeps the combined report from being complete. So the combined report reads "Conformità Completa" only when each run is complete. The tool refuses to combine two runs of the same flow, runs of different Relying Parties (each run records the `client_id` it was given), an issuance run, a run that did not finish, or a run recorded by an older version.
 
 #### Examples
 

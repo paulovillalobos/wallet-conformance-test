@@ -5,6 +5,7 @@ import type { ReportView } from "@/report/template/types";
 
 import { loadConfigWithHierarchy } from "@/logic/config-loader";
 import { openDb, resolveDbPath } from "@/report/db";
+import { mergePresentationSessions, ReportMergeError } from "@/report/merge";
 import { renderPdf } from "@/report/pdf";
 import { getLatestSessionId, getSession } from "@/report/session-store";
 import { renderHtml } from "@/report/template";
@@ -15,6 +16,7 @@ export async function reportCreate(
   runReference: string,
   format: string,
   view = "both",
+  otherRunId?: string,
 ): Promise<void> {
   assertReportFormat(format);
   assertReportView(view);
@@ -38,11 +40,29 @@ export async function reportCreate(
       return;
     }
 
+    let reported = session;
+    if (otherRunId) {
+      const other = getSession(db, otherRunId);
+      if (!other) {
+        console.error(`Conformance run not found: ${otherRunId}`);
+        process.exitCode = 1;
+        return;
+      }
+      try {
+        reported = mergePresentationSessions(session, other);
+      } catch (error) {
+        if (!(error instanceof ReportMergeError)) throw error;
+        console.error(error.message);
+        process.exitCode = 1;
+        return;
+      }
+    }
+
     const config = loadConfigWithHierarchy();
-    const html = renderHtml(session, config, view);
+    const html = renderHtml(reported, config, view);
     const outputPath = path.resolve(
       process.cwd(),
-      `conformance-report-${resolvedRunId}.${format}`,
+      `conformance-report-${otherRunId ? `${resolvedRunId}-${otherRunId}` : resolvedRunId}.${format}`,
     );
 
     if (format === "html") {

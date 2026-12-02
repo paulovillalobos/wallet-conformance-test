@@ -177,8 +177,17 @@ skips those tests; setting `same-device` against a cross-device session reports 
 `flow_type` also selects which half of RPR-84 runs. A single `authorize_request_url` identifies
 one Relying Party session in one engagement mode, so RPR-84 ("Relying Party supports **both**
 Same Device and Cross Device flows") is split into two legs — **RPR-84a** (Same Device) and
-**RPR-84b** (Cross Device) — of which each run covers one and skips the other. Full RPR-84
-coverage means running the suite twice, once per `flow_type`.
+**RPR-84b** (Cross Device) — of which each run covers one and reports the other as
+`NOT_CONFIGURED`. Full RPR-84 coverage means running the suite twice, once per `flow_type`,
+against the same Relying Party, and combining the two runs in one report:
+
+```bash
+wct report create <same_device_run_id> html --with <cross_device_run_id>
+```
+
+The combined report takes each check that only one flow runs from the run of that flow, and
+gives every other check the worse result of the two runs; it reads "Conformità Completa" only
+when each run is complete. See [Combining the Two Presentation Flows](../../README.md#combining-the-two-presentation-flows).
 
 ---
 

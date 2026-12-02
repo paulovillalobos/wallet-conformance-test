@@ -9,6 +9,7 @@ import { ItWalletCredentialVerifierMetadata } from "@pagopa/io-wallet-oid-federa
 import { loadAttestation, loadCredentialsForPresentation } from "@/functions";
 import { createLogger, loadConfigWithHierarchy } from "@/logic";
 import { getAuthorizeRequestUrl } from "@/logic/authorization-request-url";
+import { recordSessionTarget } from "@/report/session-runtime";
 import {
   FetchMetadataVpDefaultStep,
   FetchMetadataVpStepResponse,
@@ -81,13 +82,16 @@ export class WalletPresentationOrchestratorFlow {
   }
 
   prepareBaseUrl(authorizeRequestUrl: string): string | undefined {
+    recordSessionTarget(
+      "presentation",
+      readClientId(authorizeRequestUrl) ?? authorizeRequestUrl,
+    );
     if (this.config.presentation.verifier) {
       return this.normalizeBaseUrl(this.config.presentation.verifier);
     }
 
-    const parsedUrl = new URL(authorizeRequestUrl);
     const clientId =
-      parsedUrl.searchParams.get("client_id") ??
+      readClientId(authorizeRequestUrl) ??
       createParsedQrCode(authorizeRequestUrl).clientId;
 
     // client_id may use a custom scheme prefix such as "openid_federation:https://example.com".
@@ -322,5 +326,15 @@ export class WalletPresentationOrchestratorFlow {
     this._authorizationRequestResponse = undefined;
     this._fetchMetadataResponse = undefined;
     this._redirectUriResponse = undefined;
+  }
+}
+
+function readClientId(authorizeRequestUrl: string): string | undefined {
+  try {
+    return (
+      new URL(authorizeRequestUrl).searchParams.get("client_id") ?? undefined
+    );
+  } catch {
+    return undefined;
   }
 }

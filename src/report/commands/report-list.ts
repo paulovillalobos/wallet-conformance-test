@@ -5,6 +5,7 @@ const RUN_ID_WIDTH = 36;
 const STARTED_AT_WIDTH = 24;
 const CLOSED_AT_WIDTH = 24;
 const STATUS_WIDTH = 10;
+const PHASE_WIDTH = 27;
 
 export function reportList(): void {
   const db = openDb(resolveDbPath());
@@ -21,6 +22,7 @@ export function reportList(): void {
       "STARTED AT".padEnd(STARTED_AT_WIDTH),
       "CLOSED AT".padEnd(CLOSED_AT_WIDTH),
       "STATUS".padEnd(STATUS_WIDTH),
+      "PHASE".padEnd(PHASE_WIDTH),
       "CHECKS",
     ].join(" ");
 
@@ -30,6 +32,10 @@ export function reportList(): void {
         session.startedAt.padEnd(STARTED_AT_WIDTH),
         (session.closedAt ?? "-").padEnd(CLOSED_AT_WIDTH),
         session.status.padEnd(STATUS_WIDTH),
+        (session.flowType
+          ? `${session.phase} (${session.flowType})`
+          : session.phase
+        ).padEnd(PHASE_WIDTH),
         String(session.checksPerformed),
       ].join(" "),
     );

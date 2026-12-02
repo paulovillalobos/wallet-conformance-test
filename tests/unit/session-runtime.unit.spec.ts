@@ -6,6 +6,7 @@ import { openDb } from "@/report/db";
 import {
   issuanceObservations,
   recordSessionOfferedConfigurations,
+  recordSessionTarget,
   resolveEntityNameFromEntityConfiguration,
 } from "@/report/session-runtime";
 import { createSession, getSession } from "@/report/session-store";
@@ -80,6 +81,25 @@ describe("issuanceObservations", () => {
         tokenResponse: { access_token: "a" },
       }),
     ).toEqual([]);
+  });
+});
+
+describe("recordSessionTarget", () => {
+  it("records the Relying Party client_id with the open presentation run", () => {
+    const db = openDb(":memory:");
+    createSession(db, {
+      entityName: "-",
+      id: "p-1",
+      phase: "presentation",
+      startedAt: "2026-12-02T00:00:00.000Z",
+      status: "OPEN",
+    });
+
+    recordSessionTarget("presentation", "openid_federation:https://rp.example");
+
+    expect(getSession(db, "p-1")?.target).toBe(
+      "openid_federation:https://rp.example",
+    );
   });
 });
 
